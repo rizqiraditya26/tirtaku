@@ -1,18 +1,21 @@
 import { NextResponse } from "next/server";
 import { verifySuperadminApi } from "@/lib/auth/verifySuperadminApi";
 import { createAdminClient } from "@/lib/supabase/admin";
-import type { Profile } from "@/types/database";
+import type { Profile, UserRole } from "@/types/database";
 
 /**
  * PATCH /api/superadmin/users/[id]
- * Mengedit akun Administrator kota atau mengubah status aktif/nonaktif.
+ * Mengedit akun pengguna operasional (admin, officer, driver) lintas kota
+ * atau mengubah status aktif/nonaktif.
  *
  * Aturan Ketat:
  * 1. Superadmin tidak dapat menonaktifkan atau mengedit akun superadmin sendiri melalui aplikasi.
  * 2. Pengubahan role akun menjadi superadmin dilarang keras.
- * 3. Superadmin dapat memindahkan kota penugasan administrator atau mengubah status aktifnya.
- * 4. Perubahan status dan data hanya berlaku untuk target role admin.
- *    Officer dan driver ditolak sebelum update service_role.
+ * 3. Superadmin dapat memindahkan kota penugasan pengguna atau mengubah role operasionalnya.
+ * 4. Pengemudi (driver) yang memiliki tugas distribusi aktif (dijadwalkan/proses)
+ *    tidak dapat dinonaktifkan atau diubah rolenya.
+ * 5. Pengubahan kota pada pengguna yang telah memiliki riwayat distribusi ditolak
+ *    oleh trigger database integritas referensial.
  */
 export async function PATCH(
   request: Request,
@@ -83,21 +86,40 @@ export async function PATCH(
     );
   }
 
-  // 4. Validasi target sebelum update service_role.
-  // Endpoint ini hanya mengubah akun Administrator, bukan officer atau driver.
-  if (targetProfile.role !== "admin") {
+  // 4. Validasi role target: hanya akun operasional (admin, officer, driver)
+  const OPERATIONAL_ROLES = ["admin", "officer", "driver"];
+  if (!OPERATIONAL_ROLES.includes(targetProfile.role)) {
     return NextResponse.json(
       {
-        error:
-          "Endpoint ini hanya dapat mengubah akun Administrator. Status Petugas atau Pengemudi tidak dapat diubah melalui endpoint ini.",
+        error: "Akun ini berada di luar cakupan manajemen pengguna operasional.",
       },
       { status: 403 }
     );
   }
 
-  // 5. Perubahan Status Aktif/Nonaktif
+  // 5. Perubahan Status Aktif/Nonaktif (is_active)
   if (body.is_active !== undefined) {
     const newIsActive = Boolean(body.is_active);
+
+    // Proteksi Driver: jika dinonaktifkan, periksa apakah masih memiliki distribusi aktif
+    if (targetProfile.role === "driver" && !newIsActive) {
+      const { data: activeDists, error: activeDistError } = await supabaseAdmin
+        .from("distributions")
+        .select("id")
+        .eq("driver_id", targetUserId)
+        .in("status", ["dijadwalkan", "proses"])
+        .limit(1);
+
+      if (!activeDistError && activeDists && activeDists.length > 0) {
+        return NextResponse.json(
+          {
+            error:
+              "Akun pengemudi tidak dapat dinonaktifkan selama masih memiliki tugas distribusi aktif (berstatus dijadwalkan atau proses). Selesaikan atau batalkan tugas distribusi terlebih dahulu.",
+          },
+          { status: 400 }
+        );
+      }
+    }
 
     const { data: updatedProfile, error: updateStatusError } = await supabaseAdmin
       .from("profiles")
@@ -118,15 +140,15 @@ export async function PATCH(
 
     return NextResponse.json({
       success: true,
-      message: `Akun Administrator berhasil ${
+      message: `Akun ${targetProfile.full_name || "pengguna"} berhasil ${
         newIsActive ? "diaktifkan" : "dinonaktifkan"
       }.`,
       user: updatedProfile,
     });
   }
 
-  // 6. Perubahan data profil (nama, telepon, kota, email)
-  const { full_name, email, phone, city_id } = body;
+  // 6. Perubahan data profil (nama, telepon, kota, role, email)
+  const { full_name, email, phone, city_id, role } = body;
   const updatePayload: Partial<Profile> = {
     updated_at: new Date().toISOString(),
   };
@@ -151,6 +173,39 @@ export async function PATCH(
     updatePayload.phone = phone.trim();
   }
 
+  // Validasi pengubahan role
+  if (role !== undefined) {
+    if (!OPERATIONAL_ROLES.includes(role)) {
+      return NextResponse.json(
+        { error: "Role pengguna tidak valid. Pilih antara admin, officer, atau driver." },
+        { status: 400 }
+      );
+    }
+
+    // Jika driver diubah rolenya, periksa apakah masih ada distribusi aktif
+    if (targetProfile.role === "driver" && role !== "driver") {
+      const { data: activeDists } = await supabaseAdmin
+        .from("distributions")
+        .select("id")
+        .eq("driver_id", targetUserId)
+        .in("status", ["dijadwalkan", "proses"])
+        .limit(1);
+
+      if (activeDists && activeDists.length > 0) {
+        return NextResponse.json(
+          {
+            error:
+              "Role pengemudi tidak dapat diubah selama masih memiliki tugas distribusi aktif (berstatus dijadwalkan atau proses).",
+          },
+          { status: 400 }
+        );
+      }
+    }
+
+    updatePayload.role = role as UserRole;
+  }
+
+  // Validasi pemindahan kota operasional
   if (city_id !== undefined) {
     // Validasi keberadaan dan status aktif kota tujuan
     const { data: cityData, error: cityError } = await supabaseAdmin
@@ -169,10 +224,29 @@ export async function PATCH(
     if (!cityData.is_active || cityData.deleted_at !== null) {
       return NextResponse.json(
         {
-          error: `Kota ${cityData.name} saat ini berstatus nonaktif atau sudah dihapus. Pemindahan Administrator hanya diizinkan ke kota yang berstatus aktif.`,
+          error: `Kota ${cityData.name} saat ini berstatus nonaktif atau sudah dihapus. Pemindahan penugasan hanya diizinkan ke kota yang berstatus aktif.`,
         },
         { status: 400 }
       );
+    }
+
+    // Periksa riwayat distribusi driver jika kota berubah
+    if (targetProfile.city_id && targetProfile.city_id !== city_id && targetProfile.role === "driver") {
+      const { data: refDists } = await supabaseAdmin
+        .from("distributions")
+        .select("id")
+        .eq("driver_id", targetUserId)
+        .limit(1);
+
+      if (refDists && refDists.length > 0) {
+        return NextResponse.json(
+          {
+            error:
+              "Perubahan kota ditolak: pengemudi sudah digunakan dalam riwayat distribusi pada kota asal. Buat akun pengemudi baru di kota tujuan agar riwayat tetap konsisten.",
+          },
+          { status: 400 }
+        );
+      }
     }
 
     updatePayload.city_id = city_id;
@@ -193,7 +267,7 @@ export async function PATCH(
     );
   }
 
-  // 6. Update Email di Auth jika dikirim
+  // 7. Update Email di Supabase Auth Admin jika dikirim
   let updatedEmail = email;
   if (email && typeof email === "string") {
     const cleanEmail = email.trim().toLowerCase();
@@ -218,7 +292,7 @@ export async function PATCH(
     if (authUpdateError) {
       return NextResponse.json(
         {
-          error: `Profil berhasil diperbarui, namun email auth gagal diperbarui: ${authUpdateError.message}`,
+          error: `Profil berhasil diperbarui, namun email autentikasi gagal diubah: ${authUpdateError.message}`,
           user: updatedProfile,
         },
         { status: 400 }
@@ -230,7 +304,7 @@ export async function PATCH(
 
   return NextResponse.json({
     success: true,
-    message: "Data Administrator berhasil diperbarui.",
+    message: "Data pengguna berhasil diperbarui.",
     user: {
       ...updatedProfile,
       email: updatedEmail,

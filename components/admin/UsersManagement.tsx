@@ -92,7 +92,6 @@ export function UsersManagement() {
     full_name: "",
     email: "",
     phone: "",
-    role: "officer" as "officer" | "driver",
   });
   const [isSubmittingEdit, setIsSubmittingEdit] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
@@ -277,12 +276,11 @@ export function UsersManagement() {
       full_name: user.full_name || "",
       email: user.email || "",
       phone: user.phone || "",
-      role: (user.role === "admin" ? "officer" : user.role) as "officer" | "driver",
     });
     setEditError(null);
   }
 
-  // Handle Edit User Submit
+  // Handle Edit User Submit (Admin hanya dapat mengubah nama, telepon, dan email)
   async function handleEditSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!editUser) return;
@@ -296,11 +294,6 @@ export function UsersManagement() {
         email: editForm.email,
         phone: editForm.phone,
       };
-
-      // Hanya kirim role jika target bukan admin
-      if (editUser.role !== "admin") {
-        payload.role = editForm.role;
-      }
 
       const res = await fetch(`/api/admin/users/${editUser.id}`, {
         method: "PATCH",
@@ -1129,76 +1122,36 @@ export function UsersManagement() {
                 />
               </div>
 
-              {/* Role */}
+              {/* Role (Read-only untuk Admin) */}
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1.5">
                   Role Pengguna
                 </label>
-                {editUser.role === "admin" ? (
-                  <div className="p-3 bg-purple-50 border border-purple-200 rounded-xl text-xs text-purple-800 flex items-center gap-2">
-                    <ShieldCheck className="w-4 h-4 text-purple-600 shrink-0" />
-                    <span>
-                      Akun ini memiliki role <strong>Administrator</strong>. Role
-                      Admin tidak dapat diubah menjadi role lain.
-                    </span>
+                <div className="flex items-center gap-3 p-3 bg-slate-50 border border-slate-200 rounded-xl">
+                  {editUser.role === "admin" && (
+                    <div className="w-8 h-8 rounded-lg bg-purple-100 flex items-center justify-center shrink-0">
+                      <ShieldCheck className="w-4 h-4 text-purple-600" />
+                    </div>
+                  )}
+                  {editUser.role === "officer" && (
+                    <div className="w-8 h-8 rounded-lg bg-blue-100 flex items-center justify-center shrink-0">
+                      <UserCheck className="w-4 h-4 text-blue-600" />
+                    </div>
+                  )}
+                  {editUser.role === "driver" && (
+                    <div className="w-8 h-8 rounded-lg bg-amber-100 flex items-center justify-center shrink-0">
+                      <Truck className="w-4 h-4 text-amber-600" />
+                    </div>
+                  )}
+                  <div>
+                    <p className="text-xs font-bold text-gray-900">
+                      {ROLE_LABELS[editUser.role]}
+                    </p>
+                    <p className="text-[11px] text-gray-500">
+                      Role akun pengguna dikunci dan hanya dapat diubah oleh Superadmin.
+                    </p>
                   </div>
-                ) : (
-                  <div className="grid grid-cols-2 gap-3">
-                    <label
-                      className={`flex items-start gap-2 p-3 rounded-xl border cursor-pointer ${
-                        editForm.role === "officer"
-                          ? "border-blue-500 bg-blue-50/50 ring-1 ring-blue-500"
-                          : "border-slate-200 hover:bg-slate-50"
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="edit-role"
-                        value="officer"
-                        checked={editForm.role === "officer"}
-                        onChange={() =>
-                          setEditForm({ ...editForm, role: "officer" })
-                        }
-                        className="mt-0.5 text-blue-600"
-                      />
-                      <div>
-                        <div className="text-xs font-bold text-gray-900">
-                          Officer
-                        </div>
-                        <p className="text-[11px] text-gray-500">
-                          Petugas operasional
-                        </p>
-                      </div>
-                    </label>
-
-                    <label
-                      className={`flex items-start gap-2 p-3 rounded-xl border cursor-pointer ${
-                        editForm.role === "driver"
-                          ? "border-amber-500 bg-amber-50/50 ring-1 ring-amber-500"
-                          : "border-slate-200 hover:bg-slate-50"
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="edit-role"
-                        value="driver"
-                        checked={editForm.role === "driver"}
-                        onChange={() =>
-                          setEditForm({ ...editForm, role: "driver" })
-                        }
-                        className="mt-0.5 text-amber-600"
-                      />
-                      <div>
-                        <div className="text-xs font-bold text-gray-900">
-                          Driver
-                        </div>
-                        <p className="text-[11px] text-gray-500">
-                          Pengemudi armada
-                        </p>
-                      </div>
-                    </label>
-                  </div>
-                )}
+                </div>
               </div>
 
               {/* Form Buttons */}

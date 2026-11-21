@@ -138,7 +138,7 @@ export function AppShell({ user, children }: AppShellProps) {
               label: "Manajemen Pengguna",
               href: "/superadmin/users",
               icon: Users,
-              description: "Kelola Administrator Kota",
+              description: "Kelola akun pengguna operasional",
             },
           ],
         },
@@ -350,7 +350,7 @@ export function AppShell({ user, children }: AppShellProps) {
   const getBreadcrumbTitle = () => {
     if (pathname === "/profile") return "Profil Pengguna";
     if (pathname === "/superadmin") return "Dashboard Nasional";
-    if (pathname.startsWith("/superadmin/users")) return "Manajemen Admin Nasional";
+    if (pathname.startsWith("/superadmin/users")) return "Manajemen Pengguna";
     if (pathname === "/admin") return "Dashboard Kota";
     if (pathname.startsWith("/admin/users")) return "Manajemen Pengguna";
     if (pathname === "/officer") return "Dashboard Petugas";

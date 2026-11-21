@@ -275,16 +275,16 @@ Setiap tahap adalah unit kerja tersendiri. Jangan lanjut ke tahap berikutnya seb
 
 ### Tahap 4 — Manajemen pengguna
 
-- [ ] Superadmin dapat membuat akun `admin`, `officer`, `driver` untuk kota yang dipilih.
-- [ ] Admin hanya dapat membuat `officer`/`driver`; server menetapkan `city_id` dari profil admin.
-- [ ] Buat Auth user di server melalui Supabase Auth Admin API. Setelah itu buat baris `profiles` memakai service role di server.
-- [ ] Isi `created_by` dari actor server yang tervalidasi; jangan menerima nilai `created_by` dari browser.
-- [ ] Tangani kegagalan antarproses Auth dan insert profile. Jangan meninggalkan Auth user tanpa profil secara diam-diam; tampilkan error dan lakukan kompensasi aman yang tercatat bila memungkinkan.
-- [ ] Tampilkan daftar pengguna sesuai batas RLS (diurutkan default berdasarkan hierarki role: Admin, Officer, Driver, sekunder `created_at DESC`).
-- [ ] Admin dapat mengubah nama, telepon, dan status aktif officer/driver di kota sendiri; tidak dapat mengubah role/kota.
-- [ ] Superadmin dapat mengelola akun operasional lintas kota sesuai aturan trigger; tidak dapat menonaktifkan superadmin.
-- [ ] Gunakan nonaktifkan akun; jangan sediakan delete akun.
-- [ ] Jangan membuat fitur menambah superadmin kedua.
+- [x] Superadmin dapat membuat akun `admin`, `officer`, `driver` untuk kota yang dipilih.
+- [x] Admin hanya dapat membuat `officer`/`driver`; server menetapkan `city_id` dari profil admin.
+- [x] Buat Auth user di server melalui Supabase Auth Admin API. Setelah itu buat baris `profiles` memakai service role di server.
+- [x] Isi `created_by` dari actor server yang tervalidasi; jangan menerima nilai `created_by` dari browser.
+- [x] Tangani kegagalan antarproses Auth dan insert profile. Jangan meninggalkan Auth user tanpa profil secara diam-diam; tampilkan error dan lakukan kompensasi aman yang tercatat bila memungkinkan.
+- [x] Tampilkan daftar pengguna sesuai batas RLS (diurutkan default berdasarkan hierarki role: Admin, Officer, Driver, sekunder `created_at DESC`).
+- [x] Admin dapat mengubah nama, telepon, dan status aktif officer/driver di kota sendiri; tidak dapat mengubah role/kota.
+- [x] Superadmin dapat mengelola akun operasional lintas kota sesuai aturan trigger; tidak dapat menonaktifkan superadmin.
+- [x] Gunakan nonaktifkan akun; jangan sediakan delete akun.
+- [x] Jangan membuat fitur menambah superadmin kedua.
 
 **Kriteria selesai:** user creation, scope, deactivation, profile edit, dan error handling teruji. Uji request dengan city_id/role palsu tidak boleh berhasil.
 

@@ -5,14 +5,16 @@ import type { Profile } from "@/types/database";
 
 /**
  * PATCH /api/admin/users/[id]
- * Mengedit profil pengguna atau mengubah status aktif/nonaktif.
+ * Mengedit profil pengguna (nama, telepon, email) atau mengubah status aktif/nonaktif.
  *
  * Aturan Ketat:
  * 1. Akun superadmin tidak dapat diakses atau diubah melalui endpoint ini.
  * 2. Sesama admin tidak dapat saling mengedit atau menonaktifkan akun admin lain.
  * 3. Admin tidak dapat menonaktifkan akunnya sendiri yang sedang aktif.
- * 4. Pengubahan role menjadi admin atau superadmin ditolak dengan tegas.
- * 5. Hanya officer dan driver di wilayah kota yang sama yang dapat diedit/dinonaktifkan.
+ * 4. Administrator TIDAK DAPAT mengubah role pengguna (role locked; hanya Superadmin).
+ * 5. Administrator TIDAK DAPAT memindahkan kota penugasan pengguna.
+ * 6. Hanya officer dan driver di wilayah kota yang sama yang dapat diedit/dinonaktifkan.
+ * 7. Driver yang memiliki distribusi aktif (dijadwalkan/proses) tidak dapat dinonaktifkan.
  */
 export async function PATCH(
   request: Request,
@@ -81,8 +83,8 @@ export async function PATCH(
   }
 
   // 4. Pembatasan profil target yang boleh dikelola:
-  // Administrator HANYA dapat mengelola akun Petugas (officer) atau Pengemudi (driver).
-  // Sesama Administrator dilarang saling mengedit (pengelolaan admin dikelola oleh Superadmin).
+  // Administrator HANYA dapat mengelola akun Petugas (officer) atau Pengemudi (driver)
+  // (atau profil pribadinya sendiri). Sesama Administrator dilarang saling mengedit.
   if (targetProfile.role !== "officer" && targetProfile.role !== "driver") {
     if (targetUserId !== auth.adminUser.id) {
       return NextResponse.json(
@@ -95,7 +97,29 @@ export async function PATCH(
     }
   }
 
-  // 5. Penanganan perubahan status aktif/nonaktif (is_active)
+  // 5. Penolakan Keras Mutasi Role dan Kota oleh Admin:
+  // Role dan kota pengguna dikunci dan hanya dapat diubah oleh Superadmin.
+  if (body.role !== undefined && body.role !== targetProfile.role) {
+    return NextResponse.json(
+      {
+        error:
+          "Akses ditolak. Pengubahan role akun pengguna hanya dapat dilakukan oleh Superadmin.",
+      },
+      { status: 403 }
+    );
+  }
+
+  if (body.city_id !== undefined && body.city_id !== targetProfile.city_id) {
+    return NextResponse.json(
+      {
+        error:
+          "Akses ditolak. Pemindahan wilayah operasional kota hanya dapat dilakukan oleh Superadmin.",
+      },
+      { status: 403 }
+    );
+  }
+
+  // 6. Penanganan perubahan status aktif/nonaktif (is_active)
   if (body.is_active !== undefined) {
     const newIsActive = Boolean(body.is_active);
 
@@ -110,9 +134,32 @@ export async function PATCH(
     // Larangan: Akun admin tidak boleh dinonaktifkan oleh sesama admin
     if (targetProfile.role === "admin") {
       return NextResponse.json(
-        { error: "Akun Administrator tidak dapat dinonaktifkan melalui halaman ini. Pengelolaan status Administrator dilakukan oleh Superadmin." },
+        {
+          error:
+            "Akun Administrator tidak dapat dinonaktifkan melalui halaman ini. Pengelolaan status Administrator dilakukan oleh Superadmin.",
+        },
         { status: 403 }
       );
+    }
+
+    // Proteksi Pengemudi: Tidak boleh dinonaktifkan jika masih memiliki distribusi aktif
+    if (targetProfile.role === "driver" && !newIsActive) {
+      const { data: activeDists, error: distError } = await supabaseAdmin
+        .from("distributions")
+        .select("id")
+        .eq("driver_id", targetUserId)
+        .in("status", ["dijadwalkan", "proses"])
+        .limit(1);
+
+      if (!distError && activeDists && activeDists.length > 0) {
+        return NextResponse.json(
+          {
+            error:
+              "Akun pengemudi tidak dapat dinonaktifkan selama masih memiliki tugas distribusi aktif (berstatus dijadwalkan atau proses). Selesaikan atau batalkan tugas distribusi terlebih dahulu.",
+          },
+          { status: 400 }
+        );
+      }
     }
 
     const { data: updatedProfile, error: updateStatusError } = await supabaseAdmin
@@ -139,8 +186,8 @@ export async function PATCH(
     });
   }
 
-  // 6. Penanganan edit data informasi pengguna (nama, email, phone, role)
-  const { full_name, email, phone, role } = body;
+  // 7. Penanganan edit data informasi pengguna (nama, email, phone)
+  const { full_name, email, phone } = body;
   const updatePayload: Partial<Profile> = {
     updated_at: new Date().toISOString(),
   };
@@ -167,42 +214,6 @@ export async function PATCH(
     updatePayload.phone = phone.trim();
   }
 
-  // Validasi Role:
-  // - Tidak boleh mengubah role menjadi 'superadmin'
-  // - Tidak boleh mengubah role menjadi 'admin'
-  // - Admin yang sedang mengedit profilnya sendiri TIDAK BOLEH mengubah rolenya
-  if (role !== undefined) {
-    if (role === "superadmin") {
-      return NextResponse.json(
-        { error: "Pengubahan role menjadi Superadmin dilarang." },
-        { status: 403 }
-      );
-    }
-
-    if (role === "admin") {
-      return NextResponse.json(
-        { error: "Pengubahan role menjadi Administrator tidak diizinkan. Pengelolaan role Administrator dilakukan oleh Superadmin." },
-        { status: 403 }
-      );
-    }
-
-    if (targetProfile.role === "admin" && role !== "admin") {
-      return NextResponse.json(
-        { error: "Role Administrator tidak dapat diubah melalui fitur ini." },
-        { status: 403 }
-      );
-    }
-
-    if (role !== "officer" && role !== "driver") {
-      return NextResponse.json(
-        { error: "Role pengguna tidak valid. Role yang diizinkan hanya 'officer' atau 'driver'." },
-        { status: 400 }
-      );
-    }
-
-    updatePayload.role = role;
-  }
-
   // Update profil di tabel database profiles
   const { data: updatedProfile, error: updateProfileError } =
     await supabaseAdmin
@@ -219,7 +230,7 @@ export async function PATCH(
     );
   }
 
-  // 7. Update Email di Supabase Auth Admin jika ada perubahan
+  // 8. Update Email di Supabase Auth Admin jika ada perubahan
   let updatedEmail = email;
   if (email && typeof email === "string") {
     const cleanEmail = email.trim().toLowerCase();
@@ -244,7 +255,7 @@ export async function PATCH(
     if (authUpdateError) {
       return NextResponse.json(
         {
-          error: `Profil berhasil diperbarui, namun email gagal diperbarui: ${authUpdateError.message}`,
+          error: `Profil berhasil diperbarui, namun email autentikasi gagal diubah: ${authUpdateError.message}`,
           user: updatedProfile,
         },
         { status: 400 }
