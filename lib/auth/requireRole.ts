@@ -11,7 +11,9 @@ export interface AuthenticatedUser {
   email: string;
   role: UserRole;
   full_name: string | null;
+  phone?: string | null;
   city_id: string | null;
+  city_name?: string | null;
 }
 
 /**
@@ -36,7 +38,7 @@ export async function requireUser(): Promise<AuthenticatedUser> {
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("role, is_active, full_name, city_id")
+    .select("role, is_active, full_name, phone, city_id")
     .eq("id", userId)
     .maybeSingle();
 
@@ -49,6 +51,7 @@ export async function requireUser(): Promise<AuthenticatedUser> {
     email,
     role: profile.role as UserRole,
     full_name: profile.full_name,
+    phone: profile.phone ?? null,
     city_id: profile.city_id,
   };
 }
@@ -74,7 +77,7 @@ export async function requireActiveUser(): Promise<AuthenticatedUser> {
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("role, is_active, full_name, city_id")
+    .select("role, is_active, full_name, phone, city_id")
     .eq("id", userId)
     .maybeSingle();
 
@@ -86,12 +89,26 @@ export async function requireActiveUser(): Promise<AuthenticatedUser> {
     redirect("/login");
   }
 
+  let cityName: string | null = null;
+  if (profile.role === "superadmin") {
+    cityName = "Nasional";
+  } else if (profile.city_id) {
+    const { data: cityData } = await supabase
+      .from("cities")
+      .select("name")
+      .eq("id", profile.city_id)
+      .maybeSingle();
+    cityName = cityData?.name ?? null;
+  }
+
   return {
     id: userId,
     email,
     role: profile.role as UserRole,
     full_name: profile.full_name,
+    phone: profile.phone ?? null,
     city_id: profile.city_id,
+    city_name: cityName,
   };
 }
 
@@ -128,7 +145,7 @@ export async function requireRole(
   // 2. Ambil profil dari database (sumber kebenaran role)
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("role, is_active, full_name, city_id")
+    .select("role, is_active, full_name, phone, city_id")
     .eq("id", userId)
     .maybeSingle();
 
@@ -159,6 +176,8 @@ export async function requireRole(
   // Superadmin berskala nasional, tidak memerlukan city_id, dan tidak terikat status kota tertentu.
   // Admin, officer, dan driver tanpa city_id ditolak. city_id tidak pernah diisi otomatis.
   const cityId = profile.city_id;
+  let resolvedCityName: string | null = role === "superadmin" ? "Nasional" : null;
+
   if (role !== "superadmin") {
     if (!cityId) {
       redirect("/login");
@@ -176,6 +195,8 @@ export async function requireRole(
       // Wilayah kota nonaktif atau tidak ditemukan: tolak akses server dan redirect ke login
       redirect("/login");
     }
+
+    resolvedCityName = cityData.name;
   }
 
   return {
@@ -183,6 +204,8 @@ export async function requireRole(
     email,
     role,
     full_name: profile.full_name,
+    phone: profile.phone ?? null,
     city_id: cityId,
+    city_name: resolvedCityName,
   };
 }

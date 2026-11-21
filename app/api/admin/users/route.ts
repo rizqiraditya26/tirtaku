@@ -101,7 +101,27 @@ export async function GET() {
     updated_at: p.updated_at,
   }));
 
-  // 5. Hitung ringkasan statistik (tanpa superadmin sama sekali)
+  // 5. Urutkan pengguna secara default berdasarkan role: Admin -> Officer -> Driver
+  const ROLE_SORT_ORDER: Record<string, number> = {
+    admin: 1,
+    officer: 2,
+    driver: 3,
+  };
+
+  users.sort((a, b) => {
+    const orderA = ROLE_SORT_ORDER[a.role] ?? 99;
+    const orderB = ROLE_SORT_ORDER[b.role] ?? 99;
+    if (orderA !== orderB) {
+      return orderA - orderB;
+    }
+    // Sekunder: waktu pembuatan akun (terbaru lebih dahulu)
+    return (
+      new Date(b.created_at || 0).getTime() -
+      new Date(a.created_at || 0).getTime()
+    );
+  });
+
+  // 6. Hitung ringkasan statistik (tanpa superadmin sama sekali)
   const stats = {
     total: users.length,
     admin: users.filter((u) => u.role === "admin").length,

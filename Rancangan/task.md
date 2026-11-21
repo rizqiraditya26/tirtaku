@@ -224,24 +224,24 @@ Setiap tahap adalah unit kerja tersendiri. Jangan lanjut ke tahap berikutnya seb
 
 ### Tahap 1 — Fondasi Supabase, tipe data, dan autentikasi
 
-- [ ] Buat/rapikan Supabase browser client dan server client dengan `@supabase/ssr`.
-- [ ] Buat tipe TypeScript untuk enam tabel aktual. Jangan menambahkan tipe seolah tabel masa depan sudah ada.
-- [ ] Implementasikan pembacaan sesi dan profil aktif dari `profiles`.
-- [ ] Buat server guard `requireUser`, `requireActiveUser`, `requireRole`, dan city scope.
-- [ ] Pastikan superadmin aktif tetap bisa masuk tanpa `city_id`; role lain butuh kota aktif.
-- [ ] Implementasikan login, logout, forgot password, reset password.
-- [ ] Gunakan Proxy/middleware untuk refresh sesi dan redirect awal saja; semua server action/route handler tetap wajib memvalidasi ulang.
-- [ ] Jangan mengubah role atau `city_id` di user metadata/JWT sebagai sumber kebenaran; `profiles` adalah sumber role/kota aplikasi.
+- [x] Buat/rapikan Supabase browser client dan server client dengan `@supabase/ssr`.
+- [x] Buat tipe TypeScript untuk enam tabel aktual. Jangan menambahkan tipe seolah tabel masa depan sudah ada.
+- [x] Implementasikan pembacaan sesi dan profil aktif dari `profiles`.
+- [x] Buat server guard `requireUser`, `requireActiveUser`, `requireRole`, dan city scope.
+- [x] Pastikan superadmin aktif tetap bisa masuk tanpa `city_id`; role lain butuh kota aktif.
+- [x] Implementasikan login, logout, forgot password, reset password.
+- [x] Gunakan Proxy/middleware untuk refresh sesi dan redirect awal saja; semua server action/route handler tetap wajib memvalidasi ulang.
+- [x] Jangan mengubah role atau `city_id` di user metadata/JWT sebagai sumber kebenaran; `profiles` adalah sumber role/kota aplikasi.
 
 **Kriteria selesai:** login tiap role berjalan; akun nonaktif/kota nonaktif ditolak; halaman terproteksi tidak dapat dibuka hanya dengan mengetik URL.
 
 ### Tahap 2 — Layout aplikasi dan profil
 
-- [ ] Buat app shell sesuai `design.md`: sidebar desktop, header, breadcrumb, area konten, mobile navigation.
-- [ ] Navigasi berubah berdasarkan role.
-- [ ] Buat halaman `/profile` untuk edit `full_name` dan `phone`.
-- [ ] Password diubah melalui Supabase Auth, bukan disimpan di `profiles`.
-- [ ] Jangan izinkan pengguna mengubah role, `city_id`, `is_active`, `created_by`, `id`, atau timestamp dari halaman profil.
+- [x] Buat app shell sesuai `design.md`: sidebar desktop (tanpa navigasi profil di sidebar), header dengan dropdown profil & logout terpadu, breadcrumb, area konten, bottom navigation bar untuk driver.
+- [x] Navigasi berubah berdasarkan role; driver menggunakan bottom navigation bar di bawah.
+- [x] Buat halaman `/profile` untuk edit `full_name` dan `phone`.
+- [x] Password diubah melalui Supabase Auth, bukan disimpan di `profiles`.
+- [x] Jangan izinkan pengguna mengubah role, `city_id`, `is_active`, `created_by`, `id`, atau timestamp dari halaman profil.
 
 **Kriteria selesai:** layout konsisten dan halaman profil berjalan dengan RLS.
 
@@ -263,7 +263,7 @@ Setiap tahap adalah unit kerja tersendiri. Jangan lanjut ke tahap berikutnya seb
 - [ ] Buat Auth user di server melalui Supabase Auth Admin API. Setelah itu buat baris `profiles` memakai service role di server.
 - [ ] Isi `created_by` dari actor server yang tervalidasi; jangan menerima nilai `created_by` dari browser.
 - [ ] Tangani kegagalan antarproses Auth dan insert profile. Jangan meninggalkan Auth user tanpa profil secara diam-diam; tampilkan error dan lakukan kompensasi aman yang tercatat bila memungkinkan.
-- [ ] Tampilkan daftar pengguna sesuai batas RLS.
+- [ ] Tampilkan daftar pengguna sesuai batas RLS (diurutkan default berdasarkan hierarki role: Admin, Officer, Driver, sekunder `created_at DESC`).
 - [ ] Admin dapat mengubah nama, telepon, dan status aktif officer/driver di kota sendiri; tidak dapat mengubah role/kota.
 - [ ] Superadmin dapat mengelola akun operasional lintas kota sesuai aturan trigger; tidak dapat menonaktifkan superadmin.
 - [ ] Gunakan nonaktifkan akun; jangan sediakan delete akun.

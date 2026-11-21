@@ -177,9 +177,15 @@ export function UsersManagement() {
     };
   }, []);
 
-  // Filtered users calculation
+  // Filtered & sorted users calculation (Urutan default: Admin -> Officer -> Driver)
   const filteredUsers = useMemo(() => {
-    return users.filter((user) => {
+    const ROLE_PRIORITY: Record<string, number> = {
+      admin: 1,
+      officer: 2,
+      driver: 3,
+    };
+
+    const list = users.filter((user) => {
       // Search filter
       const q = searchQuery.toLowerCase().trim();
       const matchSearch =
@@ -197,6 +203,19 @@ export function UsersManagement() {
         (statusFilter === "active" ? user.is_active : !user.is_active);
 
       return matchSearch && matchRole && matchStatus;
+    });
+
+    // Urutan default role: Admin -> Officer -> Driver, sekunder: created_at terbaru
+    return list.sort((a, b) => {
+      const orderA = ROLE_PRIORITY[a.role] ?? 99;
+      const orderB = ROLE_PRIORITY[b.role] ?? 99;
+      if (orderA !== orderB) {
+        return orderA - orderB;
+      }
+      return (
+        new Date(b.created_at || 0).getTime() -
+        new Date(a.created_at || 0).getTime()
+      );
     });
   }, [users, searchQuery, roleFilter, statusFilter]);
 

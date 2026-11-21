@@ -1,8 +1,14 @@
-export default function Loading() {
+export default function AdminLoading() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50">
-      <div className="animate-pulse text-sm text-gray-500">
-        Memuat dashboard...
+    <div className="space-y-6 animate-pulse">
+      {/* Banner Skeleton */}
+      <div className="h-44 bg-slate-200 rounded-2xl" />
+
+      {/* Grid Cards Skeleton */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div className="h-28 bg-slate-100 rounded-xl border border-slate-200" />
+        <div className="h-28 bg-slate-100 rounded-xl border border-slate-200" />
+        <div className="h-28 bg-slate-100 rounded-xl border border-slate-200" />
       </div>
     </div>
   );

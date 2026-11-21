@@ -69,15 +69,17 @@ Warna dapat disesuaikan dalam implementasi dengan tetap mempertahankan kontras W
 
 ### 3.2 Mobile
 
-- Sidebar berubah menjadi drawer atau bottom navigation sesuai kompleksitas.
+- Sidebar berubah menjadi drawer pada perangkat bergerak untuk admin, officer, dan superadmin.
+- Driver mendapat layout mobile-first khusus tanpa sidebar dengan tab navigasi di bagian bawah (*Bottom Navigation Bar*) untuk beralih antara "Tugas Distribusi" dan "Profil & Akun".
 - Filter tabel dipindah ke panel/dropdown; tabel kompleks dapat menjadi list card.
 - Form satu kolom.
 - Tombol aksi utama mudah dijangkau, target sentuh minimal sekitar 44 px.
-- Driver mendapat layout khusus tanpa sidebar operasional admin.
 
 ### 3.3 Navigasi per role
 
-**Superadmin:**
+Tautan ke halaman **Profil Pengguna** (`/profile`) dan aksi **Keluar** (*Logout*) diakses secara terpusat melalui **dropdown avatar profil di bilah atas (*headbar*)**, sehingga tidak dimasukkan ke dalam daftar menu vertikal sidebar.
+
+**Superadmin (Sidebar):**
 - Dashboard Nasional
 - Kota
 - Pengguna
@@ -87,9 +89,8 @@ Warna dapat disesuaikan dalam implementasi dengan tetap mempertahankan kontras W
 - Distribusi (nasional)
 - Peta
 - Analitik
-- Profil
 
-**Admin:**
+**Admin (Sidebar):**
 - Dashboard
 - Pengguna
 - Sumber Air
@@ -98,9 +99,8 @@ Warna dapat disesuaikan dalam implementasi dengan tetap mempertahankan kontras W
 - Distribusi
 - Peta
 - Analitik
-- Profil
 
-**Officer:**
+**Officer (Sidebar):**
 - Dashboard
 - Sumber Air
 - Laporan
@@ -108,11 +108,10 @@ Warna dapat disesuaikan dalam implementasi dengan tetap mempertahankan kontras W
 - Distribusi
 - Peta
 - Analitik
-- Profil
 
-**Driver:**
-- Tugas Saya
-- Profil
+**Driver (Bottom Navigation Bar):**
+- Tugas Distribusi (`/driver`)
+- Profil & Akun (`/profile`)
 
 Jangan tampilkan menu Regions, Distribution Requests, Notifications, Audit Logs, atau WhatsApp Integration pada versi ini.
 
@@ -187,6 +186,7 @@ Tidak ada delete. Jika kota memiliki distribusi aktif, backend akan menolak peno
 ### 5.4 Pengguna — `/superadmin/users` dan `/users`
 
 Tabel: nama, nomor telepon, role, kota, status akun, tanggal dibuat.  
+Urutan default baris: diurutkan secara default berdasarkan hierarki role: **Admin &rarr; Officer &rarr; Driver** (urutan sekunder: tanggal dibuat `created_at` terbaru).  
 Filter: nama, role, status, kota (superadmin); admin hanya data sesuai kota dan profil yang boleh dibaca. Superadmin dapat menjangkau seluruh akun operasional lintas kota.  
 Form tambah: nama, email, nomor telepon, role, kota (superadmin memilih kota; admin tidak memilih kota). Password awal ditetapkan melalui alur Auth yang aman; jangan menyimpan password di tabel `profiles`.  
 Aksi: edit nama/telepon, aktif/nonaktif. Role dan kota tidak dapat diedit oleh admin. Superadmin dapat mengelola profil non-superadmin sesuai trigger. Tidak ada tombol hapus.
@@ -258,7 +258,7 @@ Status awal “Dijadwalkan”. Untuk admin/officer, `city_id` diisi server dari 
 
 ### 5.10 Tugas driver — `/driver/tasks`
 
-- Tampilan mobile-first.
+- Tampilan mobile-first dengan bilah navigasi bawah (*Bottom Navigation Bar*) untuk akses jempol yang ergonomis antara "Tugas Distribusi" dan "Profil & Akun".
 - Tampilkan tugas milik driver yang sedang login saja.
 - Kartu tugas menampilkan tujuan, alamat, jadwal, volume rencana, sumber, armada, status.
 - Tampilkan tombol mulai/proses hanya untuk status dijadwalkan; tombol selesaikan hanya saat proses.
