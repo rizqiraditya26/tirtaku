@@ -2,10 +2,16 @@ export const instant = false;
 
 import { Suspense } from "react";
 import { requireRole } from "@/lib/auth/requireRole";
+import { AdminDashboardShell } from "@/components/admin/AdminDashboardShell";
 
 async function AdminAuthGate({ children }: { children: React.ReactNode }) {
-  await requireRole("admin");
-  return <>{children}</>;
+  const user = await requireRole("admin");
+
+  return (
+    <AdminDashboardShell user={user}>
+      {children}
+    </AdminDashboardShell>
+  );
 }
 
 export default function AdminLayout({

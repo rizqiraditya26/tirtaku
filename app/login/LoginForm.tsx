@@ -5,12 +5,7 @@ import { useRouter } from "next/navigation";
 import { Eye, EyeOff, Loader2, AlertCircle } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import type { UserRole } from "@/types/database";
-
-const ROLE_REDIRECT: Record<UserRole, string> = {
-  admin: "/admin",
-  officer: "/officer",
-  driver: "/driver",
-};
+import { ROLE_REDIRECT } from "@/types/database";
 
 type FormState =
   | { status: "idle" }
@@ -57,7 +52,7 @@ export function LoginForm() {
     // 2. Ambil profil dari tabel profiles
     const { data: profile, error: profileError } = await supabase
       .from("profiles")
-      .select("role, is_active")
+      .select("role, is_active, city_id")
       .eq("id", authData.user.id)
       .maybeSingle();
 
@@ -81,8 +76,38 @@ export function LoginForm() {
       return;
     }
 
-    // 4. Periksa role dan arahkan ke halaman yang sesuai
+    // 4. Periksa status wilayah kota untuk non-superadmin (admin, officer, driver)
     const role = profile.role as UserRole;
+    if (role !== "superadmin") {
+      if (!profile.city_id) {
+        await supabase.auth.signOut();
+        setFormState({
+          status: "error",
+          message:
+            "Akun Anda belum memiliki penugasan wilayah operasional kota.",
+        });
+        return;
+      }
+
+      const { data: cityData } = await supabase
+        .from("cities")
+        .select("name, is_active")
+        .eq("id", profile.city_id)
+        .maybeSingle();
+
+      if (!cityData || !cityData.is_active) {
+        await supabase.auth.signOut();
+        setFormState({
+          status: "error",
+          message: `Wilayah operasional ${
+            cityData?.name ?? "akun"
+          } saat ini berstatus nonaktif. Akses akun ditangguhkan.`,
+        });
+        return;
+      }
+    }
+
+    // 5. Periksa role dan arahkan ke halaman yang sesuai
     const destination = ROLE_REDIRECT[role];
 
     if (!destination) {

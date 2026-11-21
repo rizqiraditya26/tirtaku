@@ -2,6 +2,7 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import type { UserRole } from "@/types/database";
 import { ROLE_REDIRECT } from "@/types/database";
 
@@ -14,6 +15,87 @@ export interface AuthenticatedUser {
 }
 
 /**
+ * Memverifikasi bahwa request berasal dari pengguna dengan sesi valid.
+ * Hanya memeriksa: sesi valid → profil ada.
+ * Tidak memeriksa is_active, role, atau status kota.
+ * Gunakan untuk halaman publik-dengan-sesi seperti reset-password.
+ */
+export async function requireUser(): Promise<AuthenticatedUser> {
+  await connection();
+
+  const supabase = await createClient();
+  const { data: claimsData, error: claimsError } =
+    await supabase.auth.getClaims();
+
+  if (claimsError || !claimsData) {
+    redirect("/login");
+  }
+
+  const userId = claimsData.claims.sub;
+  const email = (claimsData.claims.email as string) ?? "";
+
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("role, is_active, full_name, city_id")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (profileError || !profile) {
+    redirect("/login");
+  }
+
+  return {
+    id: userId,
+    email,
+    role: profile.role as UserRole,
+    full_name: profile.full_name,
+    city_id: profile.city_id,
+  };
+}
+
+/**
+ * Memverifikasi sesi valid DAN profil is_active = true.
+ * Tidak memeriksa role spesifik atau status kota.
+ * Gunakan untuk halaman yang boleh diakses semua role aktif (misal /profile).
+ */
+export async function requireActiveUser(): Promise<AuthenticatedUser> {
+  await connection();
+
+  const supabase = await createClient();
+  const { data: claimsData, error: claimsError } =
+    await supabase.auth.getClaims();
+
+  if (claimsError || !claimsData) {
+    redirect("/login");
+  }
+
+  const userId = claimsData.claims.sub;
+  const email = (claimsData.claims.email as string) ?? "";
+
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("role, is_active, full_name, city_id")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (profileError || !profile) {
+    redirect("/login");
+  }
+
+  if (!profile.is_active) {
+    redirect("/login");
+  }
+
+  return {
+    id: userId,
+    email,
+    role: profile.role as UserRole,
+    full_name: profile.full_name,
+    city_id: profile.city_id,
+  };
+}
+
+/**
  * Memverifikasi sesi pengguna dan mengambil profil dari database.
  *
  * - Jika belum login → redirect ke /login
@@ -21,11 +103,11 @@ export interface AuthenticatedUser {
  * - Jika role tidak dikenali → redirect ke /login
  * - Jika role tidak sesuai dengan requiredRole → redirect ke dashboard role miliknya
  *
- * @param requiredRole Role yang dibutuhkan untuk mengakses halaman ini
+ * @param requiredRole Role tunggal atau array role yang diizinkan untuk mengakses halaman ini
  * @returns Data pengguna yang sudah terverifikasi
  */
 export async function requireRole(
-  requiredRole: UserRole
+  requiredRole: UserRole | UserRole[]
 ): Promise<AuthenticatedUser> {
   // Sinyal ke Next.js bahwa pembacaan auth dilakukan di request time
   await connection();
@@ -66,9 +148,34 @@ export async function requireRole(
   }
 
   // 5. Periksa kesesuaian role dengan halaman yang diakses
-  if (role !== requiredRole) {
+  const allowedRoles = Array.isArray(requiredRole) ? requiredRole : [requiredRole];
+
+  if (!allowedRoles.includes(role)) {
     // Arahkan ke dashboard sesuai role miliknya
     redirect(ROLE_REDIRECT[role]);
+  }
+
+  // 6. Validasi status operasional wilayah kota untuk non-superadmin (admin, officer, driver)
+  // Superadmin berskala nasional, tidak memerlukan city_id, dan tidak terikat status kota tertentu.
+  // Admin, officer, dan driver tanpa city_id ditolak. city_id tidak pernah diisi otomatis.
+  const cityId = profile.city_id;
+  if (role !== "superadmin") {
+    if (!cityId) {
+      redirect("/login");
+    }
+
+    const supabaseAdmin = createAdminClient();
+
+    const { data: cityData, error: cityError } = await supabaseAdmin
+      .from("cities")
+      .select("id, name, is_active")
+      .eq("id", cityId)
+      .maybeSingle();
+
+    if (cityError || !cityData || !cityData.is_active) {
+      // Wilayah kota nonaktif atau tidak ditemukan: tolak akses server dan redirect ke login
+      redirect("/login");
+    }
   }
 
   return {
@@ -76,6 +183,6 @@ export async function requireRole(
     email,
     role,
     full_name: profile.full_name,
-    city_id: profile.city_id,
+    city_id: cityId,
   };
 }

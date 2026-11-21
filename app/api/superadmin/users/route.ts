@@ -1,0 +1,261 @@
+import { NextResponse } from "next/server";
+import { verifySuperadminApi } from "@/lib/auth/verifySuperadminApi";
+import { createAdminClient } from "@/lib/supabase/admin";
+import type { UserListItem, City } from "@/types/database";
+
+/**
+ * GET /api/superadmin/users
+ * Mengambil daftar seluruh akun Administrator di semua kota terdaftar.
+ * Akun Superadmin sepenuhnya dikecualikan dari query, daftar, dan statistik.
+ */
+export async function GET() {
+  const auth = await verifySuperadminApi();
+  if (!auth.authorized || !auth.superadminUser) {
+    return NextResponse.json(
+      { error: auth.errorResponse?.message || "Unauthorized" },
+      { status: auth.errorResponse?.status || 401 }
+    );
+  }
+
+  const supabaseAdmin = createAdminClient();
+
+  // 1. Ambil seluruh data kota untuk pemetaan nama kota
+  const { data: citiesData } = await supabaseAdmin
+    .from("cities")
+    .select("id, name, province, is_active")
+    .order("name", { ascending: true });
+
+  const cities: City[] = citiesData ?? [];
+  const cityMap = new Map<string, string>();
+  for (const c of cities) {
+    cityMap.set(c.id, c.name);
+  }
+
+  // 2. Query seluruh akun dengan role 'admin'
+  // - WAJIB kecualikan superadmin (.neq("role", "superadmin"))
+  const { data: rawProfiles, error: profilesError } = await supabaseAdmin
+    .from("profiles")
+    .select("id, full_name, phone, role, city_id, is_active, created_by, created_at, updated_at")
+    .eq("role", "admin")
+    .order("created_at", { ascending: false });
+
+  if (profilesError) {
+    return NextResponse.json(
+      { error: `Gagal mengambil data administrator: ${profilesError.message}` },
+      { status: 500 }
+    );
+  }
+
+  // Filter pengaman ganda: pastikan tidak ada role superadmin
+  const profiles = (rawProfiles ?? []).filter((p) => p.role === "admin");
+
+  // 3. Ambil email dari Supabase Auth Admin
+  const { data: authUsersData } = await supabaseAdmin.auth.admin.listUsers({
+    perPage: 1000,
+  });
+
+  const emailMap = new Map<string, string>();
+  if (authUsersData?.users) {
+    for (const u of authUsersData.users) {
+      emailMap.set(u.id, u.email ?? "");
+    }
+  }
+
+  // 4. Susun daftar UserListItem
+  const users: UserListItem[] = profiles.map((p) => ({
+    id: p.id,
+    email: emailMap.get(p.id) || "-",
+    full_name: p.full_name,
+    phone: p.phone,
+    role: "admin",
+    city_id: p.city_id,
+    city_name: p.city_id ? cityMap.get(p.city_id) || "Kota Tidak Dikenal" : "Nasional",
+    is_active: p.is_active,
+    created_by: p.created_by,
+    created_at: p.created_at,
+    updated_at: p.updated_at,
+  }));
+
+  // 5. Statistik ringkasan akun administrator
+  const stats = {
+    total: users.length,
+    active: users.filter((u) => u.is_active).length,
+    inactive: users.filter((u) => !u.is_active).length,
+  };
+
+  return NextResponse.json({
+    success: true,
+    users,
+    cities,
+    stats,
+  });
+}
+
+/**
+ * POST /api/superadmin/users
+ * Membuat akun Administrator baru untuk kota tertentu.
+ * Pembuatan akun Superadmin kedua DILARANG KERAS di level API dan database.
+ */
+export async function POST(request: Request) {
+  const auth = await verifySuperadminApi();
+  if (!auth.authorized || !auth.superadminUser) {
+    return NextResponse.json(
+      { error: auth.errorResponse?.message || "Unauthorized" },
+      { status: auth.errorResponse?.status || 401 }
+    );
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json(
+      { error: "Format request body tidak valid." },
+      { status: 400 }
+    );
+  }
+
+  const { full_name, email, password, phone, city_id, role } = body;
+
+  // Larangan Keras: Tidak boleh membuat Superadmin melalui web!
+  if (role === "superadmin") {
+    return NextResponse.json(
+      {
+        error:
+          "Pembuatan akun Superadmin dilarang melalui aplikasi web. Superadmin hanya boleh ada satu di tingkat database.",
+      },
+      { status: 403 }
+    );
+  }
+
+  // Validasi Nama Lengkap
+  if (!full_name || typeof full_name !== "string" || full_name.trim().length < 2) {
+    return NextResponse.json(
+      { error: "Nama lengkap wajib diisi minimal 2 karakter." },
+      { status: 400 }
+    );
+  }
+
+  // Validasi Email
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!email || typeof email !== "string" || !emailRegex.test(email.trim())) {
+    return NextResponse.json(
+      { error: "Alamat email tidak valid." },
+      { status: 400 }
+    );
+  }
+
+  // Validasi Password
+  if (!password || typeof password !== "string" || password.length < 6) {
+    return NextResponse.json(
+      { error: "Password awal wajib diisi minimal 6 karakter." },
+      { status: 400 }
+    );
+  }
+
+  // Validasi Nomor Telepon
+  if (!phone || typeof phone !== "string" || phone.trim().length < 8) {
+    return NextResponse.json(
+      { error: "Nomor telepon wajib diisi minimal 8 digit." },
+      { status: 400 }
+    );
+  }
+
+  // Validasi Kota Operasional
+  if (!city_id || typeof city_id !== "string") {
+    return NextResponse.json(
+      { error: "Wilayah kota operasional Administrator wajib dipilih." },
+      { status: 400 }
+    );
+  }
+
+  const supabaseAdmin = createAdminClient();
+
+  // Pastikan city_id valid dan berstatus aktif di tabel cities
+  const { data: cityData, error: cityCheckError } = await supabaseAdmin
+    .from("cities")
+    .select("id, name, is_active")
+    .eq("id", city_id)
+    .maybeSingle();
+
+  if (cityCheckError || !cityData) {
+    return NextResponse.json(
+      { error: "Kota yang dipilih tidak ditemukan dalam sistem." },
+      { status: 400 }
+    );
+  }
+
+  if (!cityData.is_active) {
+    return NextResponse.json(
+      {
+        error: `Kota ${cityData.name} saat ini berstatus nonaktif. Pembuatan akun Administrator hanya diizinkan untuk kota yang berstatus aktif.`,
+      },
+      { status: 400 }
+    );
+  }
+
+  const cleanEmail = email.trim().toLowerCase();
+  const cleanName = full_name.trim();
+  const cleanPhone = phone.trim();
+
+  // 1. Buat user di Supabase Auth Admin
+  const { data: newAuthData, error: authError } =
+    await supabaseAdmin.auth.admin.createUser({
+      email: cleanEmail,
+      password: password,
+      email_confirm: true,
+      user_metadata: {
+        full_name: cleanName,
+        phone: cleanPhone,
+      },
+    });
+
+  if (authError || !newAuthData.user) {
+    const errorMsg =
+      authError?.message?.includes("already registered") ||
+      authError?.message?.includes("already been registered")
+        ? "Email ini sudah terdaftar di sistem. Gunakan email lain."
+        : authError?.message || "Gagal membuat akun autentikasi.";
+
+    return NextResponse.json({ error: errorMsg }, { status: 400 });
+  }
+
+  const newUserId = newAuthData.user.id;
+
+  // 2. Masukkan ke tabel profiles dengan role 'admin'
+  const { data: newProfile, error: profileError } = await supabaseAdmin
+    .from("profiles")
+    .insert({
+      id: newUserId,
+      full_name: cleanName,
+      phone: cleanPhone,
+      role: "admin",
+      city_id: city_id,
+      is_active: true,
+      created_by: auth.superadminUser.id,
+    })
+    .select()
+    .single();
+
+  // 3. Rollback jika pembuatan profile database gagal
+  if (profileError) {
+    await supabaseAdmin.auth.admin.deleteUser(newUserId);
+    return NextResponse.json(
+      { error: `Gagal membuat profil database: ${profileError.message}` },
+      { status: 500 }
+    );
+  }
+
+  return NextResponse.json(
+    {
+      success: true,
+      message: `Akun Administrator untuk ${cityData.name} berhasil dibuat.`,
+      user: {
+        ...newProfile,
+        email: cleanEmail,
+        city_name: cityData.name,
+      },
+    },
+    { status: 201 }
+  );
+}

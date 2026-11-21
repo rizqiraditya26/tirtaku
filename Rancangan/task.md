@@ -1,0 +1,387 @@
+# TIRTAKu — `task.md`
+
+**Dokumen kerja implementasi prototipe non-AI**  
+**Baseline database:** migrasi `20261120_TIRTAKu_MIGRATION_FINAL_AUDIT(3).sql`  
+**Cakupan awal:** Kota Semarang  
+**Versi dokumen:** 2.1 — 21 November 2026
+
+---
+
+## 1. Instruksi utama untuk Antigravity
+
+Bangun prototipe website TIRTAKu berdasarkan panduan rancangan versi 2.1 dan `design.md` yang menyertai dokumen ini. Website harus benar-benar terhubung ke Supabase dan menggunakan enam tabel yang sudah tersedia. Fokus hanya pada fitur operasional non-AI.
+
+**Aturan yang tidak boleh dilanggar:**
+
+1. Mulai dengan memeriksa repository, package, route, komponen, konfigurasi Supabase, dan environment variable yang sudah ada. Jangan membuat ulang project atau menimpa implementasi yang masih berfungsi.
+2. Jangan mengubah schema, menjalankan SQL, membuat migration, menghapus tabel/policy/trigger, atau mengubah data Supabase. Database sudah dimigrasikan. Jika implementasi membutuhkan schema baru, berhenti dan laporkan kebutuhan tersebut terlebih dahulu.
+3. Jangan membuat data dummy atau seed otomatis di database. Gunakan data yang sudah ada. Data uji hanya boleh dibuat secara eksplisit di lingkungan development/staging dan harus diberi label yang jelas serta tidak dikirim ke production.
+4. Jangan mengasumsikan tabel `regions`, `citizen_reports`, `drivers`, `distribution_requests`, `water_source_readings`, `water_source_status_history`, `distribution_logs`, `notifications`, atau `audit_logs` tersedia. Tabel-tabel itu **belum termasuk** dalam migrasi saat ini.
+5. Jangan menambahkan fitur AI, prediksi kekeringan, rekomendasi rute otomatis, sensor real-time, GPS tracking, atau integrasi WhatsApp otomatis.
+6. Semua pembatasan role dan kota harus diperiksa di server. RLS tetap aktif sebagai pertahanan database. Menyembunyikan menu di frontend saja bukan keamanan.
+7. Jangan pernah mengirim `SUPABASE_SECRET_KEY`/service-role key ke browser, komponen client, URL, log, atau repository. Operasi Admin Auth dan pembuatan profil dilakukan dari server saja.
+8. Jangan menggunakan `service_role` untuk query rutin pengguna. Gunakan Supabase client berbasis sesi pengguna untuk baca/tulis operasional agar RLS diterapkan.
+9. Jangan menghapus distribusi. Status terminal `selesai` dan `dibatalkan` tidak boleh dibuka kembali. Akun dan kota dinonaktifkan, bukan dihapus dari UI.
+10. Kerjakan satu tahap sampai selesai, jalankan pemeriksaan, laporkan file yang berubah dan hasil pengujian, lalu tunggu instruksi untuk tahap berikutnya. Jangan mengerjakan semua tahap sekaligus.
+
+## 2. Konteks produk dan batas prototipe
+
+TIRTAKu adalah platform operasional BPBD untuk memantau data sumber air, menerima pencatatan laporan kekeringan/kebutuhan air dari WhatsApp secara manual oleh petugas, mengelola armada, dan mencatat penugasan serta realisasi distribusi.
+
+### Fitur yang dibangun sekarang
+
+- Login, logout, pemulihan password, dan profil pengguna.
+- Role `superadmin`, `admin`, `officer`, `driver`.
+- Dashboard nasional untuk superadmin dan dashboard operasional kota untuk admin/officer.
+- Manajemen kota oleh superadmin.
+- Manajemen akun melalui `profiles` dan Supabase Auth.
+- CRUD sumber air dan perubahan status verifikasi.
+- Input manual laporan WhatsApp ke `drought_reports`, daftar, detail, dan perubahan status/severity.
+- Manajemen armada melalui `fleets`.
+- Penjadwalan distribusi dan pembaruan progres oleh driver.
+- Peta dan ringkasan/grafik yang bersumber dari kolom yang benar-benar ada.
+- Antarmuka driver mobile-first.
+
+### Tidak termasuk dalam prototipe ini
+
+- AI/prediksi/optimasi rute.
+- Webhook atau pengiriman/penerimaan WhatsApp otomatis.
+- Login/portal/form masyarakat.
+- Data wilayah kecamatan/kelurahan/RW bertingkat.
+- Riwayat pembacaan sensor dan sensor real-time.
+- Riwayat perubahan status sumber air/laporan/distribusi terpisah.
+- Lampiran foto atau bukti distribusi melalui Storage.
+- Permintaan distribusi sebagai entitas terpisah.
+- Notifikasi internal dan audit log terpisah.
+- Pelacakan GPS armada.
+
+## 3. Baseline schema — wajib diikuti
+
+Database yang tersedia memiliki enam tabel aplikasi berikut. Profil login terhubung ke `auth.users` melalui `profiles.id`.
+
+### 3.1 `cities`
+
+| Kolom | Kegunaan / aturan |
+|---|---|
+| `id` | UUID primary key. |
+| `name` | Nama kota/kabupaten. |
+| `province` | Nama provinsi. |
+| `latitude`, `longitude` | Boleh keduanya `NULL`; jika terisi harus berpasangan dan dalam rentang koordinat. |
+| `is_active` | Status kota. Tidak boleh dihapus permanen dari aplikasi. |
+| `created_at`, `updated_at` | Metadata otomatis; jangan diubah oleh form. |
+
+### 3.2 `profiles`
+
+| Kolom | Kegunaan / aturan |
+|---|---|
+| `id` | UUID PK sekaligus FK ke `auth.users.id`. |
+| `full_name` | Nama pengguna. |
+| `phone` | Nomor kontak, nullable. |
+| `role` | Check: `superadmin`, `admin`, `officer`, `driver`. Bukan enum yang dibuat migration. |
+| `city_id` | FK `cities.id`; `NULL` khusus superadmin, wajib terisi untuk role lain. |
+| `is_active` | Status akun; pengguna tidak boleh mengubah status dirinya sendiri. |
+| `created_by` | FK ke `profiles.id`, `ON DELETE RESTRICT`, immutable setelah INSERT. |
+| `created_at`, `updated_at` | Metadata otomatis. |
+
+Hanya boleh ada satu profil `superadmin`. Superadmin harus aktif dan `city_id = NULL`. Role lain wajib memiliki `city_id`.
+
+### 3.3 `water_sources`
+
+Kolom: `id`, `city_id`, `name`, `type`, `status`, `capacity_liter`, `current_volume_liter`, `latitude`, `longitude`, `address`, `created_at`, `updated_at`.
+
+Aturan:
+- `type`: `waduk`, `mata_air`, `sumur_bor`, `sungai`.
+- `status`: `menunggu_verifikasi`, `aman`, `waspada`, `kritis`.
+- Sumber baru dari pengguna terautentikasi wajib dimulai dengan `menunggu_verifikasi`.
+- `capacity_liter` nullable; jika ada harus positif dan finite.
+- `current_volume_liter` nullable; jika ada minimal 0, finite, dan tidak melebihi kapasitas jika kapasitas diisi.
+- Koordinat boleh kosong berpasangan; jika terisi harus valid.
+- Sumber yang dipakai distribusi aktif harus berstatus `aman`. Status sumber tidak dapat diubah keluar dari `aman` selama masih dipakai distribusi aktif.
+
+### 3.4 `drought_reports`
+
+Kolom: `id`, `city_id`, `reporter_name`, `reporter_phone`, `severity`, `status`, `description`, `latitude`, `longitude`, `address`, `created_at`, `updated_at`.
+
+Aturan:
+- `severity`: `rendah`, `sedang`, `tinggi`, `darurat`.
+- `status`: `menunggu`, `diverifikasi`, `ditangani`, `selesai`.
+- Catatan laporan WhatsApp dimasukkan secara manual oleh petugas ke tabel ini.
+- Tidak ada kolom `channel`, `category`, `priority`, `region_id`, `received_at`, lampiran, atau riwayat status pada schema saat ini. Jangan membuat form yang menganggap nilai tersebut tersimpan.
+- Koordinat boleh kosong berpasangan; jika terisi harus valid.
+
+### 3.5 `fleets`
+
+Kolom: `id`, `city_id`, `plate_number`, `vehicle_type`, `capacity_liter`, `status`, `created_at`, `updated_at`.
+
+Aturan:
+- `capacity_liter` wajib positif dan finite; tidak ada nilai kapasitas asumsi/default.
+- `status`: `tersedia`, `bertugas`, `pemeliharaan`.
+- `vehicle_type` berupa teks; default database `truk_tangki`.
+- Tidak ada kolom `driver_id`, `vehicle_code`, `notes`, atau relasi sopir langsung pada tabel ini. Sopir ditautkan ke armada melalui `distributions.driver_id` dan `distributions.fleet_id`.
+
+### 3.6 `distributions`
+
+Kolom: `id`, `city_id`, `target_name`, `target_address`, `volume_liter`, `actual_volume_liter`, `status`, `latitude`, `longitude`, `scheduled_date`, `driver_id`, `fleet_id`, `water_source_id`, `report_id`, `notes`, `distributed_at`, `created_by`, `created_at`, `updated_at`.
+
+Aturan:
+- `volume_liter` wajib positif dan finite.
+- `actual_volume_liter` nullable selama belum selesai; jika diisi harus positif dan finite. Wajib ada sebelum status `selesai`.
+- `status`: `dijadwalkan`, `proses`, `selesai`, `dibatalkan`.
+- `distributed_at` diatur database ketika status menjadi `selesai`; jangan diisi dari form.
+- `created_by`, `id`, dan `created_at` immutable.
+- Tidak ada `request_id`, `scheduled_at`, `started_at`, `completed_at`, status log, atau evidence path pada schema saat ini.
+- Distribusi tidak dapat dihapus. `selesai` dan `dibatalkan` adalah status terminal.
+- Satu driver dan satu armada maksimal memiliki satu distribusi aktif (`dijadwalkan`/`proses`) pada satu waktu.
+- Untuk distribusi aktif: driver harus role `driver`, aktif, dan satu kota; armada harus satu kota dan tersedia saat penugasan/aktivasi; sumber air harus satu kota dan status `aman`; laporan yang ditautkan harus satu kota.
+
+### 3.7 Relasi dan aksi penghapusan
+
+| Relasi | Aturan FK |
+|---|---|
+| `profiles.city_id` → `cities.id` | `ON DELETE RESTRICT` |
+| `profiles.created_by` → `profiles.id` | `ON DELETE RESTRICT` |
+| `water_sources.city_id` → `cities.id` | `ON DELETE RESTRICT` |
+| `drought_reports.city_id` → `cities.id` | `ON DELETE RESTRICT` |
+| `fleets.city_id` → `cities.id` | `ON DELETE RESTRICT` |
+| `distributions.city_id` → `cities.id` | `ON DELETE RESTRICT` |
+| `distributions.driver_id` → `profiles.id` | `ON DELETE RESTRICT` |
+| `distributions.fleet_id` → `fleets.id` | `ON DELETE RESTRICT` |
+| `distributions.created_by` → `profiles.id` | `ON DELETE RESTRICT` |
+| `distributions.water_source_id` → `water_sources.id` | `ON DELETE SET NULL` |
+| `distributions.report_id` → `drought_reports.id` | `ON DELETE SET NULL` |
+
+`cities` tidak dapat dihapus fisik. Kota tidak dapat dinonaktifkan ketika masih memiliki distribusi aktif. Distribusi tidak dapat dihapus fisik. Penghapusan sumber air/laporan dapat mengosongkan FK pada distribusi, tetapi catatan distribusinya tetap ada. Akun dinonaktifkan melalui `is_active`, bukan tombol hapus.
+
+## 4. Role dan akses aplikasi
+
+| Fitur/data | Superadmin | Admin | Officer | Driver |
+|---|---|---|---|---|
+| Dashboard | Nasional | Kota sendiri | Kota sendiri | Tugas sendiri |
+| Kota | Lihat/tambah/ubah | Lihat kota aktif | Lihat kota aktif | Lihat kota aktif |
+| Profil pengguna | Lihat semua; kelola selain superadmin | Profil sendiri + officer/driver kota sendiri | Profil sendiri; baca driver kota sendiri | Profil sendiri |
+| Membuat akun | Admin/officer/driver via server | Officer/driver kota sendiri via server | Tidak | Tidak |
+| Sumber air | Lintas kota | Baca/tambah/ubah/hapus kota sendiri | Baca/tambah/ubah kota sendiri | Tidak ada halaman/aksi aplikasi |
+| Laporan | Lintas kota | Baca/tambah/ubah/hapus kota sendiri | Baca/tambah/ubah kota sendiri | Tidak ada halaman/aksi aplikasi |
+| Armada | Lintas kota; semua aksi sesuai policy | Baca/tambah/ubah/hapus kota sendiri | Baca/ubah kota sendiri | Tampilkan hanya informasi armada pada tugas; update status armada hanya dalam alur tugasnya |
+| Distribusi | Lintas kota; semua aksi sesuai policy | Baca/tambah/ubah kota sendiri | Baca/tambah/ubah kota sendiri | Baca/ubah tugas miliknya saja |
+
+Catatan keamanan penting:
+- `authenticated` tidak mendapat hak `INSERT` atau `DELETE` pada `profiles`. Pembuatan akun membutuhkan Supabase Auth Admin API dan operasi insert `profiles` dari server memakai secret key. Server harus memvalidasi actor, target role, dan `city_id` sebelum menggunakan service role.
+- Admin hanya boleh membuat `officer`/`driver` di kota sendiri. `city_id` ditetapkan server dari profil admin, bukan dari request browser.
+- Superadmin hanya satu dan tidak dapat dinonaktifkan atau dihapus melalui mekanisme aplikasi.
+- Trigger database mencegah self-escalation, mutasi role/kota/status sendiri, perubahan `created_by`, dan perubahan role oleh non-superadmin.
+- RLS `drought_reports_select` dan `fleets_select` memberikan pembacaan pada pengguna aktif dalam kota; UI driver tetap tidak menampilkan menu laporan/armada. Jangan mengklaim bahwa RLS database menolak SELECT driver untuk dua tabel tersebut. Jika pembatasan database yang lebih ketat dibutuhkan, ajukan perubahan policy terpisah dan jangan ubah diam-diam.
+- `profiles` tidak memiliki policy/GRANT INSERT untuk `authenticated`; operasi pembuatan akun harus memakai server-only service role dengan pemeriksaan server yang ketat.
+
+## 5. Halaman dan navigasi
+
+### Umum
+
+- `/login`
+- `/forgot-password`
+- `/reset-password`
+- `/profile`
+
+### Superadmin
+
+- `/superadmin/dashboard` — ringkasan nasional, total kota, pengguna dan data operasional lintas kota.
+- `/superadmin/cities` — daftar, tambah, ubah dan aktif/nonaktif kota. Tidak ada delete.
+- `/superadmin/users` — kelola profil admin/officer/driver lintas kota; buat Auth user dan profile melalui server. Jangan sediakan pembuatan superadmin kedua.
+- Modul `/water-sources`, `/reports`, `/fleets`, `/distributions`, `/map`, `/analytics` tersedia dalam cakupan nasional. Superadmin dapat memilih kota aktif sebagai filter/konteks tulis; server memvalidasi kota pilihan. Hak akses lintas kota sesuai policy RLS superadmin.
+
+### Admin dan Officer
+
+- `/dashboard` — ringkasan operasional untuk kota akun.
+- `/users` — hanya admin; kelola officer/driver di kota sendiri.
+- `/water-sources`, `/water-sources/new`, `/water-sources/[id]`, `/water-sources/[id]/edit` — sumber air.
+- `/reports`, `/reports/new`, `/reports/[id]` — pencatatan manual WhatsApp dan laporan kekeringan.
+- `/fleets`, `/fleets/new`, `/fleets/[id]` — armada. Tambah/hapus admin; ubah admin/officer.
+- `/distributions`, `/distributions/new`, `/distributions/[id]` — penugasan dan pemantauan distribusi.
+- `/map` — marker dari data yang memiliki koordinat.
+- `/analytics` — ringkasan/grafik dari enam tabel yang ada.
+
+### Driver
+
+- `/driver/tasks` — hanya penugasan miliknya.
+- `/driver/tasks/[id]` — tujuan, sumber, armada, jadwal, volume rencana, catatan, dan progres.
+
+Jangan membuat halaman `/regions`, `/distribution-requests`, `/notifications`, `/audit-logs`, `/drivers` sebagai entitas terpisah, atau portal masyarakat pada tahap ini.
+
+## 6. Tahapan implementasi — kerjakan berurutan
+
+Setiap tahap adalah unit kerja tersendiri. Jangan lanjut ke tahap berikutnya sebelum tahap aktif selesai dan hasilnya dilaporkan.
+
+### Tahap 0 — Audit repository tanpa mengubah kode
+
+- [ ] Inventarisasi Next.js/React/TypeScript/Tailwind dan versi package.
+- [ ] Periksa struktur `app/`, `components/`, `lib/`, `services/`, `types/`.
+- [ ] Periksa konfigurasi Supabase client/server dan `proxy.ts`/middleware yang sudah ada.
+- [ ] Periksa nama environment variable yang dipakai; tampilkan hanya nama, jangan nilainya.
+- [ ] Periksa route yang sudah tersedia, UI yang bisa dipakai ulang, dan masalah build.
+- [ ] Laporkan gap terhadap `design.md`; jangan mengubah file pada tahap audit.
+
+**Kriteria selesai:** laporan kondisi repository, daftar file relevan, dan rencana perubahan minimum disetujui.
+
+### Tahap 1 — Fondasi Supabase, tipe data, dan autentikasi
+
+- [ ] Buat/rapikan Supabase browser client dan server client dengan `@supabase/ssr`.
+- [ ] Buat tipe TypeScript untuk enam tabel aktual. Jangan menambahkan tipe seolah tabel masa depan sudah ada.
+- [ ] Implementasikan pembacaan sesi dan profil aktif dari `profiles`.
+- [ ] Buat server guard `requireUser`, `requireActiveUser`, `requireRole`, dan city scope.
+- [ ] Pastikan superadmin aktif tetap bisa masuk tanpa `city_id`; role lain butuh kota aktif.
+- [ ] Implementasikan login, logout, forgot password, reset password.
+- [ ] Gunakan Proxy/middleware untuk refresh sesi dan redirect awal saja; semua server action/route handler tetap wajib memvalidasi ulang.
+- [ ] Jangan mengubah role atau `city_id` di user metadata/JWT sebagai sumber kebenaran; `profiles` adalah sumber role/kota aplikasi.
+
+**Kriteria selesai:** login tiap role berjalan; akun nonaktif/kota nonaktif ditolak; halaman terproteksi tidak dapat dibuka hanya dengan mengetik URL.
+
+### Tahap 2 — Layout aplikasi dan profil
+
+- [ ] Buat app shell sesuai `design.md`: sidebar desktop, header, breadcrumb, area konten, mobile navigation.
+- [ ] Navigasi berubah berdasarkan role.
+- [ ] Buat halaman `/profile` untuk edit `full_name` dan `phone`.
+- [ ] Password diubah melalui Supabase Auth, bukan disimpan di `profiles`.
+- [ ] Jangan izinkan pengguna mengubah role, `city_id`, `is_active`, `created_by`, `id`, atau timestamp dari halaman profil.
+
+**Kriteria selesai:** layout konsisten dan halaman profil berjalan dengan RLS.
+
+### Tahap 3 — Dashboard superadmin dan manajemen kota
+
+- [ ] Buat dashboard nasional berdasarkan agregasi enam tabel.
+- [ ] Buat daftar dan form kota menggunakan kolom `name`, `province`, `latitude`, `longitude`, `is_active`.
+- [ ] Hanya superadmin dapat INSERT/UPDATE `cities`; tidak ada tombol delete.
+- [ ] Validasi koordinat sebagai pasangan; boleh keduanya kosong.
+- [ ] Cegah penonaktifan kota bila masih ada distribusi berstatus `dijadwalkan`/`proses`; tampilkan pesan database dengan jelas.
+- [ ] Kota awal Kota Semarang tetap ditampilkan dari data database, bukan hardcode sebagai satu-satunya kota.
+
+**Kriteria selesai:** superadmin dapat melihat data nasional, membuat/mengubah kota, dan menonaktifkan kota hanya bila aturan database terpenuhi.
+
+### Tahap 4 — Manajemen pengguna
+
+- [ ] Superadmin dapat membuat akun `admin`, `officer`, `driver` untuk kota yang dipilih.
+- [ ] Admin hanya dapat membuat `officer`/`driver`; server menetapkan `city_id` dari profil admin.
+- [ ] Buat Auth user di server melalui Supabase Auth Admin API. Setelah itu buat baris `profiles` memakai service role di server.
+- [ ] Isi `created_by` dari actor server yang tervalidasi; jangan menerima nilai `created_by` dari browser.
+- [ ] Tangani kegagalan antarproses Auth dan insert profile. Jangan meninggalkan Auth user tanpa profil secara diam-diam; tampilkan error dan lakukan kompensasi aman yang tercatat bila memungkinkan.
+- [ ] Tampilkan daftar pengguna sesuai batas RLS.
+- [ ] Admin dapat mengubah nama, telepon, dan status aktif officer/driver di kota sendiri; tidak dapat mengubah role/kota.
+- [ ] Superadmin dapat mengelola akun operasional lintas kota sesuai aturan trigger; tidak dapat menonaktifkan superadmin.
+- [ ] Gunakan nonaktifkan akun; jangan sediakan delete akun.
+- [ ] Jangan membuat fitur menambah superadmin kedua.
+
+**Kriteria selesai:** user creation, scope, deactivation, profile edit, dan error handling teruji. Uji request dengan city_id/role palsu tidak boleh berhasil.
+
+### Tahap 5 — Modul sumber air
+
+- [ ] Daftar sumber air dengan filter nama, tipe, status.
+- [ ] Form tambah: `name`, `type`, optional capacity/current volume, address, optional coordinates. `city_id` ditentukan server.
+- [ ] Status awal selalu `menunggu_verifikasi`; jangan kirim status final dari browser.
+- [ ] Detail dan edit sumber air.
+- [ ] Admin/officer dapat memperbarui status melalui form aksi status; status yang tersedia hanya empat nilai yang diizinkan.
+- [ ] Jika sumber digunakan distribusi aktif, tampilkan dan tangani penolakan perubahan status oleh trigger.
+- [ ] Hapus sumber hanya untuk admin/superadmin melalui konfirmasi. Jelaskan bahwa referensi pada distribusi akan menjadi `NULL`, sedangkan distribusi tetap tersimpan.
+- [ ] Jangan buat grafik sensor, readings, riwayat verifikasi, pemeriksa, atau catatan verifikasi karena kolom/tabel belum tersedia.
+
+**Kriteria selesai:** tambah, baca, ubah, perubahan status, validasi, dan penghapusan sesuai RLS/trigger.
+
+### Tahap 6 — Modul laporan kekeringan / input WhatsApp manual
+
+- [ ] Form internal mencatat pesan yang diterima petugas melalui WhatsApp.
+- [ ] Field yang disimpan hanya: `reporter_name`, `reporter_phone`, `severity`, `status`, `description`, `address`, `latitude`, `longitude`; `city_id` dari server.
+- [ ] Jangan menampilkan input kategori/channel/priority/region/attachment sebagai field tersimpan karena belum ada di schema.
+- [ ] Buat daftar, filter status/severity, detail, edit.
+- [ ] Admin/officer dapat insert/update; delete hanya admin/superadmin. Konfirmasi sebelum menghapus; `distributions.report_id` akan menjadi `NULL`.
+- [ ] Label UI harus menyatakan “dicatat manual dari WhatsApp”, bukan “diterima otomatis”.
+
+**Kriteria selesai:** laporan manual tersimpan sesuai kolom aktual, dan keterkaitan laporan ke distribusi berjalan.
+
+### Tahap 7 — Modul armada dan pemilihan driver
+
+- [ ] Daftar armada memakai `plate_number`, `vehicle_type`, `capacity_liter`, `status`.
+- [ ] Tambah armada hanya admin/superadmin; kapasitas wajib angka positif. Armada baru hanya boleh berstatus `tersedia` atau `pemeliharaan`, bukan `bertugas`.
+- [ ] Ubah armada oleh admin/officer; pengemudi hanya boleh memperbarui status armada terkait tugasnya sesuai trigger.
+- [ ] Tampilkan daftar driver dari `profiles` dengan filter `role = 'driver'`, bukan dari tabel `drivers`.
+- [ ] Jangan buat kolom hubungan sopir permanen pada armada. Penugasan sopir ke kendaraan tercermin dari `distributions.driver_id` + `fleet_id`.
+- [ ] Hapus armada hanya admin/superadmin; database dapat menolak bila masih direferensikan distribusi karena FK RESTRICT.
+
+**Kriteria selesai:** manajemen armada berjalan, dan daftar calon sopir hanya menampilkan driver aktif pada kota yang sesuai.
+
+### Tahap 8 — Modul distribusi dan tugas driver
+
+- [ ] Form penjadwalan menggunakan `target_name`, `target_address`, `volume_liter`, `scheduled_date`, `notes`, optional koordinat, `driver_id`, `fleet_id`, `water_source_id`, dan optional `report_id`.
+- [ ] Untuk admin/officer, `city_id` ditetapkan server dari profil; untuk superadmin, kota aktif dipilih di UI lalu divalidasi server. `created_by` selalu ditetapkan dari actor tervalidasi, jangan menerima dari browser.
+- [ ] Sebelum penugasan aktif, pastikan driver aktif ber-role driver dan satu kota; armada satu kota dan tersedia; sumber satu kota dan berstatus `aman`; laporan (bila ditautkan) satu kota.
+- [ ] Tangani partial unique index: satu driver/armada maksimal satu distribusi aktif.
+- [ ] Pahami bahwa trigger tidak otomatis membuat log progres atau otomatis menyinkronkan status armada saat distribusi dibuat. Implementasikan proses penjadwalan/perubahan status armada secara terkontrol; jangan menampilkan sukses sebagian bila salah satu operasi gagal.
+- [ ] Daftar/detail distribusi untuk admin/officer.
+- [ ] Driver hanya melihat tugas yang `driver_id = auth.uid()` melalui halaman `/driver/tasks`.
+- [ ] Distribusi baru dimulai dengan status `dijadwalkan`; jangan membuat record baru langsung sebagai selesai/dibatalkan melalui form normal.
+- [ ] Driver hanya boleh menjalankan transisi `dijadwalkan → proses → selesai`. Pembatalan hanya admin/officer/superadmin.
+- [ ] Form penyelesaian wajib meminta `actual_volume_liter > 0`; aplikasi tidak menulis `distributed_at`.
+- [ ] Status `selesai` dan `dibatalkan` tidak dapat dibuka kembali. Distribusi tidak dapat dihapus.
+- [ ] Jika tugas selesai, sinkronkan status armada ke `tersedia` hanya setelah distribusi tidak aktif lagi dan sesuai aturan trigger. Saat ada distribusi aktif, armada tidak boleh diubah ke `tersedia`/`pemeliharaan`.
+- [ ] Jangan membuat perjalanan multi-tahap, log, bukti foto, GPS, atau timeline yang mengklaim histori karena tidak ada tabel/kolomnya.
+
+**Kriteria selesai:** satu alur penjadwalan → driver melihat tugas → proses → input volume aktual → selesai; pembatalan admin; tidak ada tugas ganda untuk driver/armada.
+
+### Tahap 9 — Dashboard, peta, dan analitik
+
+- [ ] Dashboard kota menghitung sumber per status, laporan per status/severity, armada per status, distribusi per status, total volume rencana dan aktual.
+- [ ] Dashboard nasional mengelompokkan metrik dengan `city_id`.
+- [ ] Peta hanya menampilkan objek yang benar-benar memiliki koordinat valid: kota, sumber air, laporan, target distribusi. Jangan menampilkan posisi armada karena schema fleet tidak menyimpan koordinat.
+- [ ] Grafik tren hanya berdasarkan `created_at`, `scheduled_date`, atau data aktual yang tersedia. Jangan membuat tren pembacaan air/status historis tanpa tabel riwayat.
+- [ ] Jika koordinat tidak tersedia, tampilkan state kosong atau daftar; jangan membuat titik 0,0.
+
+**Kriteria selesai:** angka dashboard cocok dengan query database dan peta tidak mengarang lokasi.
+
+### Tahap 10 — Hardening, pengujian, dan deployment
+
+- [ ] Uji akses langsung URL lintas role.
+- [ ] Uji city scope lintas kota.
+- [ ] Uji akun nonaktif dan kota nonaktif.
+- [ ] Uji pembuatan user melalui server dan pencegahan privilege escalation.
+- [ ] Uji semua nilai status dan validasi numeric/koordinat.
+- [ ] Uji aturan sumber aman, driver/armada aktif, satu tugas aktif, actual volume sebelum selesai, status terminal.
+- [ ] Uji layout desktop dan ponsel.
+- [ ] Jalankan lint, typecheck, test, dan production build.
+- [ ] Siapkan Vercel environment variables; secret hanya server-side.
+- [ ] Jangan deploy production sebelum smoke test dengan akun tiap role.
+
+**Kriteria selesai:** checklist pengujian lulus, tidak ada error build/type/lint, dan deployment menggunakan Supabase project yang benar.
+
+## 7. Aturan bisnis yang harus tampak pada UI
+
+- Status sumber air: “Menunggu verifikasi”, “Aman”, “Waspada”, “Kritis”.
+- Status laporan: “Menunggu”, “Diverifikasi”, “Ditangani”, “Selesai”. Severity: “Rendah”, “Sedang”, “Tinggi”, “Darurat”.
+- Status armada: “Tersedia”, “Bertugas”, “Pemeliharaan”.
+- Status distribusi: “Dijadwalkan”, “Proses”, “Selesai”, “Dibatalkan”.
+- Koordinat latitude/longitude harus diisi keduanya atau dibiarkan kosong. Tidak boleh menggunakan `0,0` sebagai placeholder.
+- Semua kapasitas/volume numerik harus finite dan memenuhi constraint database.
+- Database adalah otoritas akhir. Tampilkan pesan penolakan dari constraint/trigger sebagai pesan yang dapat dipahami; jangan mengakalinya.
+
+## 8. Pengujian penerimaan minimum
+
+| ID | Skenario | Hasil yang diharapkan |
+|---|---|---|
+| AC-01 | Login dengan profil aktif | Pengguna masuk ke area sesuai role. |
+| AC-02 | Login akun nonaktif | Akses ditolak dan sesi ditangani aman. |
+| AC-03 | User non-superadmin mencoba URL superadmin | Ditolak di server. |
+| AC-04 | Admin mengirim city_id kota lain saat membuat pengguna | Server mengabaikan/menolak; kota berasal dari profil admin. |
+| AC-05 | Admin mencoba membuat admin/superadmin | Ditolak. |
+| AC-06 | User mencoba mengubah role/kota/status sendiri | Ditolak oleh server/database. |
+| AC-07 | Sumber air baru dikirim dengan status aman | Database menolak; sumber baru harus menunggu verifikasi. |
+| AC-08 | Sumber berstatus bukan aman dipilih untuk distribusi aktif | Database menolak. |
+| AC-09 | Driver/armada dari kota lain dipakai untuk distribusi | Database menolak. |
+| AC-10 | Driver atau armada memiliki distribusi aktif lain | Partial unique index menolak penugasan ganda. |
+| AC-11 | Distribusi diselesaikan tanpa actual volume | Database menolak. |
+| AC-12 | Driver membuka tugas driver lain | Tidak ditampilkan dan update ditolak. |
+| AC-13 | Distribusi selesai/dibatalkan diubah kembali | Database menolak. |
+| AC-14 | Distribusi dihapus | Database menolak. |
+| AC-15 | Kota dihapus/dinonaktifkan saat distribusi aktif | Penghapusan/penonaktifan ditolak. |
+| AC-16 | Data tanpa koordinat | Ditampilkan tanpa marker; tidak menggunakan 0,0. |
+
+## 9. Definisi selesai keseluruhan
+
+Prototipe siap dipresentasikan ketika pengguna dapat login sesuai role, mengelola enam entitas aktual sesuai kewenangan, mencatat laporan WhatsApp secara manual, memverifikasi status sumber air, mengelola armada, menjadwalkan distribusi, memperbarui tugas driver sampai selesai dengan volume aktual, melihat dashboard/peta dari data database, dan seluruh pengujian akses/aturan bisnis di atas lulus.
+
+Tidak boleh ada klaim AI, sensor real-time, WhatsApp otomatis, riwayat status lengkap, GPS, atau optimasi rute pada prototipe ini.

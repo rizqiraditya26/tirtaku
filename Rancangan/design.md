@@ -1,0 +1,341 @@
+# TIRTAKu — `design.md`
+
+**Design brief UI/UX prototipe operasional non-AI**  
+**Versi:** 2.1 — 21 November 2026  
+**Mengikat bersama:** `Panduan_Pengembangan_Web_TIRTAKu_Versi_2.1.docx` dan `task.md`
+
+---
+
+## 1. Prinsip desain
+
+TIRTAKu adalah aplikasi operasional pemerintahan/layanan publik. Antarmuka harus terasa tepercaya, tenang, informatif, dan cepat dipakai oleh admin serta petugas BPBD. Antarmuka driver harus sangat sederhana dan nyaman digunakan dari ponsel.
+
+1. **Data-first:** tabel, status, lokasi, dan detail operasional lebih penting daripada dekorasi.
+2. **Role-aware:** navigasi dan tindakan hanya menampilkan kemampuan role pengguna.
+3. **Clear status:** setiap status memakai label teks; warna hanya pelengkap dan tidak menjadi satu-satunya penanda.
+4. **Low-friction:** form singkat, label jelas, validasi dekat dengan field.
+5. **Responsive:** admin/officer dioptimalkan untuk desktop/laptop, driver mobile-first.
+6. **Honest data:** tampilkan kosong bila tidak tersedia. Jangan mengarang koordinat, riwayat, sensor, attachment, notifikasi, atau AI.
+7. **Safe operations:** aksi kritis memakai konfirmasi dan pesan dampak yang jelas.
+
+## 2. Gaya visual
+
+### 2.1 Arah visual
+
+- Modern civic-tech / public-service dashboard.
+- Latar utama abu-abu sangat muda atau putih hangat.
+- Warna identitas utama: navy/biru tua untuk navigasi dan struktur.
+- Aksen cyan/teal untuk informasi air dan aksi utama.
+- Hijau untuk status aman/selesai; amber untuk menunggu/waspada; merah untuk kritis/darurat/dibatalkan; slate untuk netral/nonaktif.
+- Gunakan warna status secara konsisten, tetapi selalu sertakan teks status.
+- Hindari neon, gradien berlebihan, glassmorphism, shadow berat, ilustrasi generik, dan kartu dekoratif berlebihan.
+
+### 2.2 Token visual awal
+
+| Token | Rekomendasi | Pemakaian |
+|---|---|---|
+| `brand-900` | `#123047` | Sidebar, heading utama, struktur. |
+| `brand-700` | `#1E5A75` | Tombol primer, link aktif. |
+| `aqua-500` | `#1E9BB5` | Aksen data air, grafik. |
+| `surface` | `#FFFFFF` | Card, tabel, form. |
+| `canvas` | `#F4F7F9` | Latar halaman. |
+| `text` | `#172B3A` | Teks utama. |
+| `muted` | `#667784` | Teks bantuan/metadata. |
+| `border` | `#DCE5EA` | Garis dan pemisah. |
+| `success` | `#23845B` | Aman, tersedia, selesai. |
+| `warning` | `#B7791F` | Menunggu, waspada, proses. |
+| `danger` | `#C34545` | Kritis, darurat, dibatalkan. |
+
+Warna dapat disesuaikan dalam implementasi dengan tetap mempertahankan kontras WCAG AA. Jangan membuat badge besar untuk setiap field; status cukup berupa badge kecil dengan label.
+
+### 2.3 Tipografi dan bentuk
+
+- Gunakan font sans-serif sistem yang mudah dibaca (misalnya Inter jika sudah tersedia, fallback sans-serif).
+- H1 halaman 24–30 px desktop; H2 18–22 px; body 14–16 px; metadata 12–13 px.
+- Radius card 10–14 px; input/button 8–10 px.
+- Shadow tipis hanya untuk layer yang perlu dibedakan. Border digunakan untuk tabel dan card.
+- Icon: Lucide React; ikon selalu didampingi label untuk aksi penting.
+
+## 3. Struktur layout aplikasi
+
+### 3.1 Desktop admin/officer/superadmin
+
+- Sidebar kiri lebar sekitar 248–264 px, dapat diciutkan.
+- Brand TIRTAKu dan nama aplikasi di bagian atas.
+- Navigasi dikelompokkan: Ringkasan, Operasional, Pengelolaan, Akun.
+- Header konten berisi breadcrumb, nama halaman, city context (kecuali superadmin nasional), dan menu profil.
+- Area konten memakai lebar fleksibel, max-width cukup luas, padding 24–32 px.
+- Tabel memiliki header jelas, row hover ringan, pagination, filter, dan empty state.
+
+### 3.2 Mobile
+
+- Sidebar berubah menjadi drawer atau bottom navigation sesuai kompleksitas.
+- Filter tabel dipindah ke panel/dropdown; tabel kompleks dapat menjadi list card.
+- Form satu kolom.
+- Tombol aksi utama mudah dijangkau, target sentuh minimal sekitar 44 px.
+- Driver mendapat layout khusus tanpa sidebar operasional admin.
+
+### 3.3 Navigasi per role
+
+**Superadmin:**
+- Dashboard Nasional
+- Kota
+- Pengguna
+- Sumber Air (nasional)
+- Laporan (nasional)
+- Armada (nasional)
+- Distribusi (nasional)
+- Peta
+- Analitik
+- Profil
+
+**Admin:**
+- Dashboard
+- Pengguna
+- Sumber Air
+- Laporan
+- Armada
+- Distribusi
+- Peta
+- Analitik
+- Profil
+
+**Officer:**
+- Dashboard
+- Sumber Air
+- Laporan
+- Armada
+- Distribusi
+- Peta
+- Analitik
+- Profil
+
+**Driver:**
+- Tugas Saya
+- Profil
+
+Jangan tampilkan menu Regions, Distribution Requests, Notifications, Audit Logs, atau WhatsApp Integration pada versi ini.
+
+## 4. Pola komponen bersama
+
+### 4.1 Page header
+
+Setiap halaman operasional memiliki judul, deskripsi satu kalimat, breadcrumb bila diperlukan, dan satu tombol aksi utama di sisi kanan jika role berhak.
+
+### 4.2 Summary card
+
+Gunakan untuk angka ringkas yang memang bisa dihitung dari database:
+- Sumber air: total dan jumlah per status.
+- Laporan: total dan jumlah per status/severity.
+- Armada: tersedia, bertugas, pemeliharaan.
+- Distribusi: dijadwalkan, proses, selesai, dibatalkan.
+- Volume: total rencana dan total aktual yang telah tercatat.
+
+Jangan membuat card untuk pembacaan sensor, notifikasi belum dibaca, permintaan, jumlah foto, histori verifikasi, atau posisi GPS.
+
+### 4.3 Table pattern
+
+- Toolbar di atas tabel: pencarian, filter status, tombol tambah (jika role berhak).
+- Kolom pertama berisi identitas utama; kolom terakhir berisi menu aksi sesuai role.
+- Status ditampilkan dalam badge kecil + teks.
+- Tanggal gunakan format lokal Indonesia dan konsisten.
+- Loading, error, dan empty state harus dibedakan.
+- Hapus item memakai dialog konfirmasi dengan dampak relasi bila relevan.
+
+### 4.4 Form pattern
+
+- Label di atas input, helper text singkat, validasi inline.
+- Angka menggunakan unit eksplisit: liter, latitude, longitude.
+- Latitude dan longitude harus diisi bersama atau keduanya kosong.
+- Field `city_id` tidak ditampilkan untuk admin/officer/driver; server menentukan city scope.
+- Field role hanya muncul pada form manajemen pengguna yang berwenang.
+- `created_at`, `updated_at`, `created_by`, `distributed_at`, UUID tidak dapat diedit melalui form.
+
+### 4.5 Feedback
+
+- Toast untuk sukses/gagal ringan.
+- Inline alert untuk kesalahan validasi bisnis (misal armada sudah punya tugas aktif).
+- Dialog untuk aksi berisiko (hapus sumber/laporan/armada; nonaktifkan kota; batalkan distribusi).
+- Pesan backend/database disederhanakan tanpa membocorkan stack trace, SQL, secret, atau detail internal.
+
+## 5. Spesifikasi layar
+
+### 5.1 Login — `/login`
+
+- Form email dan password.
+- Tombol tampil/sembunyikan password.
+- Link lupa password.
+- Pesan error generik yang aman.
+- Redirect berdasarkan role setelah profil aktif diverifikasi di server.
+- Tidak ada pendaftaran publik.
+
+### 5.2 Dashboard nasional — `/superadmin/dashboard`
+
+- Header “Dashboard Nasional”.
+- Filter kota opsional.
+- KPI: jumlah kota aktif, jumlah profil aktif per role, jumlah sumber air per status, laporan per severity/status, armada per status, distribusi per status.
+- Grafik sederhana: distribusi berdasarkan `scheduled_date` atau `created_at`; laporan berdasarkan `created_at`.
+- Tabel ringkas kota dengan status aktif/nonaktif dan ringkasan distribusi.
+- Jangan mengklaim analitik risiko/prediksi.
+
+### 5.3 Kota — `/superadmin/cities`
+
+Tabel: nama kota, provinsi, status aktif, jumlah data operasional (opsional dari agregasi), terakhir diperbarui.  
+Form: nama, provinsi, latitude opsional, longitude opsional, status.  
+Tidak ada delete. Jika kota memiliki distribusi aktif, backend akan menolak penonaktifan; tampilkan pesan jelas.
+
+### 5.4 Pengguna — `/superadmin/users` dan `/users`
+
+Tabel: nama, nomor telepon, role, kota, status akun, tanggal dibuat.  
+Filter: nama, role, status, kota (superadmin); admin hanya data sesuai kota dan profil yang boleh dibaca. Superadmin dapat menjangkau seluruh akun operasional lintas kota.  
+Form tambah: nama, email, nomor telepon, role, kota (superadmin memilih kota; admin tidak memilih kota). Password awal ditetapkan melalui alur Auth yang aman; jangan menyimpan password di tabel `profiles`.  
+Aksi: edit nama/telepon, aktif/nonaktif. Role dan kota tidak dapat diedit oleh admin. Superadmin dapat mengelola profil non-superadmin sesuai trigger. Tidak ada tombol hapus.
+
+### 5.5 Dashboard kota — `/dashboard`
+
+KPI: sumber air, laporan, armada, distribusi, volume rencana/aktual.  
+Konten tambahan: daftar laporan terbaru, sumber air berstatus menunggu verifikasi/waspada/kritis, distribusi yang masih dijadwalkan/proses.  
+Tidak ada panel sensor real-time atau notifikasi otomatis.
+
+### 5.6 Sumber air — `/water-sources`
+
+Akses: superadmin (cakupan nasional), admin, officer. Superadmin memilih kota aktif untuk filter atau membuat data; admin/officer otomatis memakai kota profilnya.
+
+Kolom tabel: nama, tipe, alamat, kapasitas, volume terkini, status, tanggal diperbarui.  
+Filter: tipe/status; pencarian nama/alamat.  
+Tombol tambah untuk superadmin/admin/officer. Hapus hanya admin/superadmin.  
+Status chips:
+- Menunggu verifikasi
+- Aman
+- Waspada
+- Kritis
+
+Detail sumber menampilkan semua field yang ada, dan peta mini hanya bila koordinat tersedia. Jangan tampilkan tab readings/history karena tidak tersedia.
+
+Form sumber: nama, tipe, kapasitas liter opsional, volume terkini opsional, alamat, latitude, longitude. Status awal otomatis menunggu verifikasi. Status perubahan dilakukan melalui aksi terpisah dengan konfirmasi. Tampilkan peringatan bahwa sumber berstatus selain aman tidak dapat dipakai untuk distribusi aktif.
+
+### 5.7 Laporan — `/reports`
+
+Akses: superadmin (cakupan nasional), admin, officer. Superadmin memilih kota untuk filter/tulis; admin/officer memakai kota profil.
+
+Nama UI boleh “Laporan WhatsApp & Kekeringan”; nama tabel tetap `drought_reports`.  
+Kolom: pelapor, nomor telepon, alamat, severity, status, tanggal dibuat.  
+Filter: status, severity, pencarian pelapor/alamat/nomor.  
+Form input manual dari WhatsApp: nama (opsional), nomor telepon (opsional), alamat, deskripsi, severity, koordinat opsional. Status awal “Menunggu”.  
+Detail: kontak pelapor, deskripsi, severity, status, alamat, koordinat, waktu dibuat/diubah.  
+Tidak ada upload lampiran, timeline riwayat, kategori, kanal, prioritas, atau wilayah administratif pada versi ini.
+
+### 5.8 Armada — `/fleets`
+
+Akses: superadmin (cakupan nasional), admin, officer. Superadmin dan admin dapat menambah/menghapus armada sesuai RLS; officer membaca/mengubah.
+
+Kolom: nomor polisi, jenis kendaraan, kapasitas, status.  
+Status: Tersedia, Bertugas, Pemeliharaan. Armada baru hanya boleh dimulai sebagai Tersedia atau Pemeliharaan; Bertugas memerlukan distribusi aktif.  
+Tambah hanya admin/superadmin; ubah admin/officer; hapus admin/superadmin.  
+Form: nomor polisi, jenis kendaraan, kapasitas liter, status awal. Kapasitas wajib positif.  
+Jangan tampilkan `assigned_driver` dari tabel fleet karena tidak ada kolom hubungan driver. Tampilkan sopir/tugas aktif hanya melalui relasi ke `distributions` bila diperlukan.
+
+### 5.9 Distribusi — `/distributions`
+
+Akses: superadmin (cakupan nasional), admin, officer. Superadmin memilih kota aktif saat membuat distribusi; admin/officer memakai kota profil.
+
+Kolom: kode/ID ringkas, tujuan, driver, armada, sumber air, tanggal jadwal, volume rencana, volume aktual, status.  
+Filter: status, tanggal, driver.  
+Detail menampilkan seluruh field distribusi dan tautan ke sumber/laporan/armada/driver bila relasi masih ada.
+
+Form buat distribusi:
+- Nama tujuan dan alamat tujuan.
+- Volume rencana (liter).
+- Tanggal jadwal.
+- Driver aktif satu kota.
+- Armada tersedia satu kota.
+- Sumber air aman satu kota.
+- Laporan terkait (opsional).
+- Koordinat tujuan (opsional, berpasangan).
+- Catatan.
+
+Status awal “Dijadwalkan”. Untuk admin/officer, `city_id` diisi server dari profil; superadmin memilih kota aktif dan server memvalidasinya. `created_by` selalu diisi dari actor tervalidasi di server. Setelah penjadwalan aktif, sinkronkan status armada menjadi “Bertugas” melalui alur server yang dapat menangani kegagalan parsial. Tidak ada delete. Aksi cancel memakai dialog konfirmasi.
+
+### 5.10 Tugas driver — `/driver/tasks`
+
+- Tampilan mobile-first.
+- Tampilkan tugas milik driver yang sedang login saja.
+- Kartu tugas menampilkan tujuan, alamat, jadwal, volume rencana, sumber, armada, status.
+- Tampilkan tombol mulai/proses hanya untuk status dijadwalkan; tombol selesaikan hanya saat proses.
+- Form selesai meminta volume aktual > 0 dan catatan opsional.
+- Tidak ada tombol pembatalan bagi driver.
+- Setelah selesai, distribusi menjadi terminal dan armada dapat dikembalikan tersedia sesuai aturan database.
+- Tidak ada GPS/live map, upload bukti, tahapan perjalanan tambahan, atau riwayat log.
+
+### 5.11 Peta — `/map`
+
+- Layer: kota, sumber air, laporan, target distribusi.
+- Marker hanya dibuat jika latitude dan longitude keduanya tersedia dan valid.
+- Filter per kategori dan status.
+- Popup ringkas berisi identitas/status dan tautan detail.
+- Tidak ada marker armada bergerak; tabel `fleets` tidak menyimpan koordinat.
+- Empty state menjelaskan bila belum ada data berkoordinat.
+
+### 5.12 Analitik — `/analytics`
+
+Grafik yang diperbolehkan: jumlah laporan per tanggal dibuat; jumlah distribusi per tanggal jadwal/status; total volume rencana/aktual; komposisi sumber/armada/distribusi saat ini.  
+Jangan tampilkan grafik perubahan level air, riwayat status sumber, waktu respon petugas, atau tren notifikasi karena data historisnya belum disimpan.
+
+### 5.13 Profil — `/profile`
+
+- Nama lengkap, nomor telepon, email login (read-only bila diambil dari Auth).
+- Edit nama/telepon.
+- Ubah password melalui Supabase Auth.
+- Role, kota, status aktif, pembuat akun, UUID dan timestamp read-only.
+
+## 6. Interaksi dan state
+
+- Semua tabel perlu loading, error, empty, dan populated states.
+- Form perlu disabled state selama submit dan mencegah double submit.
+- Setelah mutation berhasil, refresh data sumber dan ringkasan terkait.
+- Tampilkan konfirmasi bila perubahan mengubah status operasional.
+- Jika database menolak constraint, tampilkan alasan yang dapat dipahami (misal sumber bukan aman, driver sudah memiliki tugas aktif, kapasitas tidak valid, volume aktual belum diisi).
+- Jangan optimistically menampilkan perubahan sebagai sukses sebelum server menerima hasil.
+
+## 7. Responsivitas dan aksesibilitas
+
+- Target desktop minimum 1280 px untuk layout penuh; tablet 768 px; mobile 360 px.
+- Tidak boleh ada horizontal overflow global. Tabel dapat memakai scroll container lokal pada layar sempit.
+- Form harus satu kolom di mobile.
+- Setiap input memiliki label; status punya teks; ikon aksi memiliki accessible label.
+- Focus ring terlihat dan urutan keyboard logis.
+- Kontras teks utama terhadap latar minimal WCAG AA.
+- Dialog dapat ditutup dengan Escape dan fokus kembali ke pemicu.
+
+## 8. Data, format, dan istilah
+
+- Format tanggal: Bahasa Indonesia, misalnya `21 Nov 2026` atau format tanggal penuh sesuai konteks.
+- Format waktu menggunakan zona waktu aplikasi yang konsisten; simpan timestamptz dari database.
+- Format volume: pemisah ribuan dan satuan `L`/`liter`.
+- Istilah role untuk UI: Superadmin, Admin, Petugas BPBD, Sopir.
+- Istilah status menggunakan terjemahan UI di atas, tetapi nilai yang dikirim ke database harus persis sesuai check constraint.
+- Jangan tampilkan UUID penuh kecuali pada layar diagnostik admin.
+
+## 9. Komponen yang disarankan
+
+- `AppShell`, `Sidebar`, `MobileNav`, `Topbar`, `PageHeader`, `Breadcrumbs`.
+- `RoleGate` untuk pengalaman UI; tidak menggantikan server guard.
+- `StatusBadge`, `MetricCard`, `DataTable`, `FilterBar`, `EmptyState`, `ErrorState`, `LoadingSkeleton`.
+- `ConfirmDialog`, `FormField`, `CoordinateFields`, `NumericInput`, `DateInput`.
+- `SourceStatusPanel`, `ReportSeverityBadge`, `FleetStatusBadge`, `DistributionStatusStepper` (stepper hanya dua status proses aktif dan final; jangan berpura-pura ada tahapan yang tidak disimpan).
+- `MapView` dan marker hanya dari koordinat yang tersedia.
+
+## 10. Larangan visual/fungsional
+
+Jangan tampilkan:
+- Grafik sensor/level air dari waktu ke waktu.
+- Riwayat verifikasi atau siapa petugas pemeriksanya.
+- Riwayat progres detail atau log perjalanan.
+- Bukti foto/attachment.
+- Kategori/channel/priority laporan yang tidak tersimpan.
+- Wilayah bertingkat kecamatan/kelurahan/RW.
+- Permintaan distribusi terpisah.
+- Posisi armada/GPS.
+- Notifikasi, audit-log, AI, prediksi, rekomendasi rute otomatis.
+
+Jika ada kebutuhan fitur di atas, tandai sebagai backlog perubahan schema dan minta persetujuan sebelum implementasi.
