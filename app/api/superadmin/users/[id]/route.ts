@@ -4,6 +4,75 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { Profile, UserRole } from "@/types/database";
 
 /**
+ * GET /api/superadmin/users/[id]
+ * Mengambil detail profil satu pengguna untuk halaman edit Superadmin, beserta daftar kota aktif.
+ */
+export async function GET(
+  _request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const auth = await verifySuperadminApi();
+  if (!auth.authorized || !auth.superadminUser) {
+    return NextResponse.json(
+      { error: auth.errorResponse?.message || "Unauthorized" },
+      { status: auth.errorResponse?.status || 401 }
+    );
+  }
+
+  const { id: targetUserId } = await context.params;
+  if (!targetUserId) {
+    return NextResponse.json(
+      { error: "ID pengguna tidak valid." },
+      { status: 400 }
+    );
+  }
+
+  const supabaseAdmin = createAdminClient();
+
+  const { data: targetProfile, error: targetError } = await supabaseAdmin
+    .from("profiles")
+    .select("id, full_name, phone, role, city_id, is_active, created_by, created_at, updated_at")
+    .eq("id", targetUserId)
+    .maybeSingle();
+
+  if (targetError || !targetProfile) {
+    return NextResponse.json(
+      { error: "Pengguna yang dituju tidak ditemukan." },
+      { status: 404 }
+    );
+  }
+
+  if (targetProfile.role === "superadmin" || targetUserId === auth.superadminUser.id) {
+    return NextResponse.json(
+      {
+        error: "Akun Superadmin tidak dapat dikelola melalui antarmuka ini.",
+      },
+      { status: 403 }
+    );
+  }
+
+  const { data: authUserData } = await supabaseAdmin.auth.admin.getUserById(targetUserId);
+
+  // Ambil daftar kota untuk pilihan pemindahan kota (aktif di atas)
+  const { data: citiesData } = await supabaseAdmin
+    .from("cities")
+    .select("id, name, province, is_active, deleted_at")
+    .order("is_active", { ascending: false })
+    .order("name", { ascending: true });
+
+  const cities = citiesData ?? [];
+
+  return NextResponse.json({
+    success: true,
+    user: {
+      ...targetProfile,
+      email: authUserData?.user?.email || "-",
+    },
+    cities,
+  });
+}
+
+/**
  * PATCH /api/superadmin/users/[id]
  * Mengedit akun pengguna operasional (admin, officer, driver) lintas kota
  * atau mengubah status aktif/nonaktif.

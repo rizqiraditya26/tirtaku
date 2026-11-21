@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo, useCallback } from "react";
+import Link from "next/link";
 import {
   Users,
   UserPlus,
@@ -9,9 +10,7 @@ import {
   Truck,
   Activity,
   Search,
-  RotateCw,
   Eye,
-  EyeOff,
   Pencil,
   Power,
   AlertCircle,
@@ -20,7 +19,6 @@ import {
   Phone,
   MapPin,
   Loader2,
-  Info,
 } from "lucide-react";
 import type { UserListItem, UserRole } from "@/types/database";
 import { ROLE_LABELS } from "@/types/database";
@@ -47,7 +45,6 @@ export function UsersManagement() {
   const [cityName, setCityName] = useState("Kota Semarang");
   const [currentAdminId, setCurrentAdminId] = useState("");
   const [isLoading, setIsLoading] = useState(true);
-  const [isRefreshing, setIsRefreshing] = useState(false);
   const [alert, setAlert] = useState<{
     type: "success" | "error";
     message: string;
@@ -70,37 +67,13 @@ export function UsersManagement() {
   );
 
   // Modals state
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [detailUser, setDetailUser] = useState<UserListItem | null>(null);
-  const [editUser, setEditUser] = useState<UserListItem | null>(null);
   const [toggleUser, setToggleUser] = useState<UserListItem | null>(null);
-
-  // Form states - Create
-  const [createForm, setCreateForm] = useState({
-    full_name: "",
-    email: "",
-    password: "",
-    phone: "",
-    role: "officer" as "officer" | "driver",
-  });
-  const [showPassword, setShowPassword] = useState(false);
-  const [isSubmittingCreate, setIsSubmittingCreate] = useState(false);
-  const [createError, setCreateError] = useState<string | null>(null);
-
-  // Form states - Edit
-  const [editForm, setEditForm] = useState({
-    full_name: "",
-    email: "",
-    phone: "",
-  });
-  const [isSubmittingEdit, setIsSubmittingEdit] = useState(false);
-  const [editError, setEditError] = useState<string | null>(null);
 
   // Toggle status loading
   const [isSubmittingToggle, setIsSubmittingToggle] = useState(false);
 
   const refreshUsers = useCallback(async () => {
-    setIsRefreshing(true);
     try {
       const res = await fetch("/api/admin/users", { cache: "no-store" });
       const data = await res.json();
@@ -130,8 +103,6 @@ export function UsersManagement() {
       const msg =
         err instanceof Error ? err.message : "Terjadi kesalahan saat memuat data.";
       setAlert({ type: "error", message: msg });
-    } finally {
-      setIsRefreshing(false);
     }
   }, []);
 
@@ -213,8 +184,16 @@ export function UsersManagement() {
       return matchSearch && matchRole && matchStatus;
     });
 
-    // Urutan default role: Admin -> Officer -> Driver, sekunder: created_at terbaru
+    // Urutan default role:
+    // 1. Akun admin yang sedang login berada paling atas
+    // 2. Hierarki role: Admin -> Officer -> Driver
+    // 3. Sekunder: created_at terbaru
     return list.sort((a, b) => {
+      if (currentAdminId) {
+        if (a.id === currentAdminId) return -1;
+        if (b.id === currentAdminId) return 1;
+      }
+
       const orderA = ROLE_PRIORITY[a.role] ?? 99;
       const orderB = ROLE_PRIORITY[b.role] ?? 99;
       if (orderA !== orderB) {
@@ -225,100 +204,7 @@ export function UsersManagement() {
         new Date(a.created_at || 0).getTime()
       );
     });
-  }, [users, searchQuery, roleFilter, statusFilter]);
-
-  // Handle Create User Submit
-  async function handleCreateSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setCreateError(null);
-    setIsSubmittingCreate(true);
-
-    try {
-      const res = await fetch("/api/admin/users", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(createForm),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Gagal membuat pengguna baru.");
-      }
-
-      // Berhasil
-      setAlert({
-        type: "success",
-        message: `Akun ${createForm.full_name} (${ROLE_LABELS[createForm.role]}) berhasil dibuat.`,
-      });
-
-      // Reset form & tutup modal
-      setCreateForm({
-        full_name: "",
-        email: "",
-        password: "",
-        phone: "",
-        role: "officer",
-      });
-      setIsCreateOpen(false);
-      refreshUsers();
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Gagal membuat pengguna.";
-      setCreateError(msg);
-    } finally {
-      setIsSubmittingCreate(false);
-    }
-  }
-
-  // Handle Edit User Open
-  function openEditModal(user: UserListItem) {
-    setEditUser(user);
-    setEditForm({
-      full_name: user.full_name || "",
-      email: user.email || "",
-      phone: user.phone || "",
-    });
-    setEditError(null);
-  }
-
-  // Handle Edit User Submit (Admin hanya dapat mengubah nama, telepon, dan email)
-  async function handleEditSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!editUser) return;
-
-    setEditError(null);
-    setIsSubmittingEdit(true);
-
-    try {
-      const payload: Record<string, string> = {
-        full_name: editForm.full_name,
-        email: editForm.email,
-        phone: editForm.phone,
-      };
-
-      const res = await fetch(`/api/admin/users/${editUser.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Gagal memperbarui pengguna.");
-      }
-
-      setAlert({
-        type: "success",
-        message: `Data pengguna ${editForm.full_name} berhasil diperbarui.`,
-      });
-      setEditUser(null);
-      refreshUsers();
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Gagal memperbarui pengguna.";
-      setEditError(msg);
-    } finally {
-      setIsSubmittingEdit(false);
-    }
-  }
+  }, [users, searchQuery, roleFilter, statusFilter, currentAdminId]);
 
   // Handle Toggle Status Submit
   async function handleToggleStatus() {
@@ -430,28 +316,13 @@ export function UsersManagement() {
         </div>
 
         <div className="flex items-center gap-2.5">
-          <button
-            onClick={() => refreshUsers()}
-            disabled={isRefreshing || isLoading}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors shadow-2xs disabled:opacity-50"
-            title="Muat ulang data"
-          >
-            <RotateCw
-              className={`w-4 h-4 ${isRefreshing ? "animate-spin text-blue-600" : ""}`}
-            />
-            <span className="hidden sm:inline">Refresh</span>
-          </button>
-
-          <button
-            onClick={() => {
-              setCreateError(null);
-              setIsCreateOpen(true);
-            }}
+          <Link
+            href="/admin/users/new"
             className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-blue-600 rounded-xl hover:bg-blue-700 transition-all duration-150 shadow-xs hover:shadow-sm"
           >
             <UserPlus className="w-4 h-4" />
             <span>Tambah Pengguna</span>
-          </button>
+          </Link>
         </div>
       </div>
 
@@ -744,23 +615,25 @@ export function UsersManagement() {
                           </button>
 
                           {/* Edit Button */}
-                          <button
-                            onClick={() => !isOtherAdmin && openEditModal(user)}
-                            disabled={isOtherAdmin}
-                            className={`p-1.5 rounded-lg transition-colors ${
-                              isOtherAdmin
-                                ? "text-gray-300 cursor-not-allowed"
-                                : "text-gray-500 hover:text-amber-600 hover:bg-amber-50"
-                            }`}
-                            title={
-                              isOtherAdmin
-                                ? "Sesama Administrator tidak dapat saling mengedit"
-                                : "Edit Pengguna"
-                            }
-                            aria-label="Edit Pengguna"
-                          >
-                            <Pencil className="w-4 h-4" />
-                          </button>
+                          {isOtherAdmin ? (
+                            <button
+                              disabled
+                              className="p-1.5 rounded-lg transition-colors text-gray-300 cursor-not-allowed"
+                              title="Sesama Administrator tidak dapat saling mengedit"
+                              aria-label="Edit Pengguna"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </button>
+                          ) : (
+                            <Link
+                              href={`/admin/users/${user.id}/edit`}
+                              className="p-1.5 rounded-lg transition-colors text-gray-500 hover:text-amber-600 hover:bg-amber-50"
+                              title="Edit Pengguna"
+                              aria-label="Edit Pengguna"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </Link>
+                          )}
 
                           {/* Toggle Active Button */}
                           <button
@@ -808,381 +681,6 @@ export function UsersManagement() {
           <span className="hidden sm:inline">Wilayah: {cityName}</span>
         </div>
       </div>
-
-      {/* ================= MODAL TAMBAH PENGGUNA ================= */}
-      {isCreateOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            {/* Modal Header */}
-            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/60">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center">
-                  <UserPlus className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-gray-900 text-base">
-                    Tambah Pengguna Baru
-                  </h3>
-                  <p className="text-xs text-gray-500">
-                    Buat akun internal untuk tim lapangan TIRTAKu
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setIsCreateOpen(false)}
-                className="p-1.5 text-gray-400 hover:text-gray-600 rounded-lg"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Modal Body / Form */}
-            <form onSubmit={handleCreateSubmit} className="p-6 space-y-4">
-              {/* Single City Notice */}
-              <div className="p-3 bg-blue-50/70 border border-blue-200/80 rounded-xl text-xs text-blue-800 flex items-start gap-2.5">
-                <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
-                <div>
-                  <span className="font-semibold">Wilayah Operasional: </span>
-                  Akun baru ini akan otomatis didaftarkan pada wilayah operasional{" "}
-                  <strong>{cityName}</strong> sesuai dengan cakupan kewenangan Anda.
-                </div>
-              </div>
-
-              {/* Error message */}
-              {createError && (
-                <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 flex items-start gap-2">
-                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                  <span>{createError}</span>
-                </div>
-              )}
-
-              {/* Nama Lengkap */}
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  Nama Lengkap <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Contoh: Budi Santoso"
-                  value={createForm.full_name}
-                  onChange={(e) =>
-                    setCreateForm({ ...createForm, full_name: e.target.value })
-                  }
-                  className="w-full h-10 px-3 text-sm bg-white border border-gray-300 rounded-lg outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                />
-              </div>
-
-              {/* Email */}
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  Email Akun <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="email"
-                  required
-                  placeholder="nama@bpbd.semarangkota.go.id"
-                  value={createForm.email}
-                  onChange={(e) =>
-                    setCreateForm({ ...createForm, email: e.target.value })
-                  }
-                  className="w-full h-10 px-3 text-sm bg-white border border-gray-300 rounded-lg outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                />
-              </div>
-
-              {/* Password */}
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  Password Awal <span className="text-rose-500">*</span>
-                </label>
-                <div className="relative">
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    required
-                    minLength={6}
-                    placeholder="Minimal 6 karakter"
-                    value={createForm.password}
-                    onChange={(e) =>
-                      setCreateForm({ ...createForm, password: e.target.value })
-                    }
-                    className="w-full h-10 px-3 pr-10 text-sm bg-white border border-gray-300 rounded-lg outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                  >
-                    {showPassword ? (
-                      <EyeOff className="w-4 h-4" />
-                    ) : (
-                      <Eye className="w-4 h-4" />
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              {/* Nomor Telepon */}
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  Nomor Telepon / WhatsApp <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="tel"
-                  required
-                  placeholder="081234567890"
-                  value={createForm.phone}
-                  onChange={(e) =>
-                    setCreateForm({ ...createForm, phone: e.target.value })
-                  }
-                  className="w-full h-10 px-3 text-sm bg-white border border-gray-300 rounded-lg outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                />
-              </div>
-
-              {/* Pilihan Role (HANYA officer atau driver) */}
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-                  Role Pengguna <span className="text-rose-500">*</span>
-                </label>
-                <div className="grid grid-cols-2 gap-3">
-                  <label
-                    className={`flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition-all ${
-                      createForm.role === "officer"
-                        ? "border-blue-500 bg-blue-50/50 ring-1 ring-blue-500"
-                        : "border-slate-200 hover:bg-slate-50"
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="role"
-                      value="officer"
-                      checked={createForm.role === "officer"}
-                      onChange={() =>
-                        setCreateForm({ ...createForm, role: "officer" })
-                      }
-                      className="mt-0.5 text-blue-600 focus:ring-blue-500"
-                    />
-                    <div>
-                      <div className="text-xs font-bold text-gray-900 flex items-center gap-1">
-                        <UserCheck className="w-3.5 h-3.5 text-blue-600" />
-                        Officer
-                      </div>
-                      <p className="text-[11px] text-gray-500 mt-0.5">
-                        Petugas operasional data &amp; laporan
-                      </p>
-                    </div>
-                  </label>
-
-                  <label
-                    className={`flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition-all ${
-                      createForm.role === "driver"
-                        ? "border-amber-500 bg-amber-50/50 ring-1 ring-amber-500"
-                        : "border-slate-200 hover:bg-slate-50"
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="role"
-                      value="driver"
-                      checked={createForm.role === "driver"}
-                      onChange={() =>
-                        setCreateForm({ ...createForm, role: "driver" })
-                      }
-                      className="mt-0.5 text-amber-600 focus:ring-amber-500"
-                    />
-                    <div>
-                      <div className="text-xs font-bold text-gray-900 flex items-center gap-1">
-                        <Truck className="w-3.5 h-3.5 text-amber-600" />
-                        Driver
-                      </div>
-                      <p className="text-[11px] text-gray-500 mt-0.5">
-                        Pengemudi armada distribusi tangki
-                      </p>
-                    </div>
-                  </label>
-                </div>
-                <p className="text-[11px] text-gray-400 mt-1.5 italic">
-                  * Admin tidak dapat membuat akun dengan role Administrator baru.
-                </p>
-              </div>
-
-              {/* Form Buttons */}
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setIsCreateOpen(false)}
-                  disabled={isSubmittingCreate}
-                  className="px-4 py-2 text-xs font-semibold text-gray-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmittingCreate}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors flex items-center gap-1.5 disabled:opacity-60"
-                >
-                  {isSubmittingCreate ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Menyimpan...</span>
-                    </>
-                  ) : (
-                    <span>Simpan Pengguna</span>
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ================= MODAL EDIT PENGGUNA ================= */}
-      {editUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            {/* Header */}
-            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/60">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center">
-                  <Pencil className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-gray-900 text-base">
-                    Edit Informasi Pengguna
-                  </h3>
-                  <p className="text-xs text-gray-500">
-                    Perbarui profil dan role tim operasional
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setEditUser(null)}
-                className="p-1.5 text-gray-400 hover:text-gray-600 rounded-lg"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Form */}
-            <form onSubmit={handleEditSubmit} className="p-6 space-y-4">
-              {editError && (
-                <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 flex items-start gap-2">
-                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                  <span>{editError}</span>
-                </div>
-              )}
-
-              {/* Nama Lengkap */}
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  Nama Lengkap <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={editForm.full_name}
-                  onChange={(e) =>
-                    setEditForm({ ...editForm, full_name: e.target.value })
-                  }
-                  className="w-full h-10 px-3 text-sm bg-white border border-gray-300 rounded-lg outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                />
-              </div>
-
-              {/* Email */}
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  Email Akun <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="email"
-                  required
-                  value={editForm.email}
-                  onChange={(e) =>
-                    setEditForm({ ...editForm, email: e.target.value })
-                  }
-                  className="w-full h-10 px-3 text-sm bg-white border border-gray-300 rounded-lg outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                />
-                <p className="text-[11px] text-gray-400 mt-1">
-                  Perubahan email akan disinkronkan langsung ke akun autentikasi Supabase.
-                </p>
-              </div>
-
-              {/* Nomor Telepon */}
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  Nomor Telepon / WhatsApp <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="tel"
-                  required
-                  value={editForm.phone}
-                  onChange={(e) =>
-                    setEditForm({ ...editForm, phone: e.target.value })
-                  }
-                  className="w-full h-10 px-3 text-sm bg-white border border-gray-300 rounded-lg outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                />
-              </div>
-
-              {/* Role (Read-only untuk Admin) */}
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-                  Role Pengguna
-                </label>
-                <div className="flex items-center gap-3 p-3 bg-slate-50 border border-slate-200 rounded-xl">
-                  {editUser.role === "admin" && (
-                    <div className="w-8 h-8 rounded-lg bg-purple-100 flex items-center justify-center shrink-0">
-                      <ShieldCheck className="w-4 h-4 text-purple-600" />
-                    </div>
-                  )}
-                  {editUser.role === "officer" && (
-                    <div className="w-8 h-8 rounded-lg bg-blue-100 flex items-center justify-center shrink-0">
-                      <UserCheck className="w-4 h-4 text-blue-600" />
-                    </div>
-                  )}
-                  {editUser.role === "driver" && (
-                    <div className="w-8 h-8 rounded-lg bg-amber-100 flex items-center justify-center shrink-0">
-                      <Truck className="w-4 h-4 text-amber-600" />
-                    </div>
-                  )}
-                  <div>
-                    <p className="text-xs font-bold text-gray-900">
-                      {ROLE_LABELS[editUser.role]}
-                    </p>
-                    <p className="text-[11px] text-gray-500">
-                      Role akun pengguna telah ditetapkan dan tidak dapat diubah.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Form Buttons */}
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setEditUser(null)}
-                  disabled={isSubmittingEdit}
-                  className="px-4 py-2 text-xs font-semibold text-gray-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmittingEdit}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors flex items-center gap-1.5 disabled:opacity-60"
-                >
-                  {isSubmittingEdit ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Menyimpan...</span>
-                    </>
-                  ) : (
-                    <span>Simpan Perubahan</span>
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
 
       {/* ================= MODAL DETAIL PENGGUNA ================= */}
       {detailUser && (
@@ -1264,17 +762,19 @@ export function UsersManagement() {
 
             {/* Footer */}
             <div className="px-6 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => {
-                  const target = detailUser;
-                  setDetailUser(null);
-                  openEditModal(target);
-                }}
-                className="text-xs font-semibold text-blue-600 hover:text-blue-800"
-              >
-                Edit Akun Ini
-              </button>
+              {detailUser.id === currentAdminId || detailUser.role !== "admin" ? (
+                <Link
+                  href={`/admin/users/${detailUser.id}/edit`}
+                  onClick={() => setDetailUser(null)}
+                  className="text-xs font-semibold text-blue-600 hover:text-blue-800"
+                >
+                  Edit Akun Ini
+                </Link>
+              ) : (
+                <span className="text-[11px] text-gray-400 italic">
+                  Sesama Administrator tidak dapat saling mengedit
+                </span>
+              )}
 
               <button
                 type="button"

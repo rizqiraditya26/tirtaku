@@ -1,13 +1,13 @@
 "use client";
 
 import { useState, useEffect, useMemo, useCallback } from "react";
+import Link from "next/link";
 import {
   ShieldCheck,
   UserCheck,
   Truck,
   UserPlus,
   Search,
-  RotateCw,
   Eye,
   Pencil,
   Power,
@@ -44,7 +44,6 @@ export function SuperadminUsersManagement() {
     inactive: 0,
   });
   const [isLoading, setIsLoading] = useState(true);
-  const [isRefreshing, setIsRefreshing] = useState(false);
   const [alert, setAlert] = useState<{
     type: "success" | "error";
     message: string;
@@ -68,39 +67,13 @@ export function SuperadminUsersManagement() {
   );
 
   // Modals state
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [detailUser, setDetailUser] = useState<UserListItem | null>(null);
-  const [editUser, setEditUser] = useState<UserListItem | null>(null);
   const [toggleUser, setToggleUser] = useState<UserListItem | null>(null);
-
-  // Form states - Create User
-  const [createForm, setCreateForm] = useState({
-    full_name: "",
-    email: "",
-    password: "",
-    phone: "",
-    city_id: "",
-    role: "admin" as "admin" | "officer" | "driver",
-  });
-  const [isSubmittingCreate, setIsSubmittingCreate] = useState(false);
-  const [createError, setCreateError] = useState<string | null>(null);
-
-  // Form states - Edit User
-  const [editForm, setEditForm] = useState({
-    full_name: "",
-    email: "",
-    phone: "",
-    city_id: "",
-    role: "admin" as "admin" | "officer" | "driver",
-  });
-  const [isSubmittingEdit, setIsSubmittingEdit] = useState(false);
-  const [editError, setEditError] = useState<string | null>(null);
 
   // Toggle status loading
   const [isSubmittingToggle, setIsSubmittingToggle] = useState(false);
 
   const refreshUsers = useCallback(async () => {
-    setIsRefreshing(true);
     try {
       const res = await fetch("/api/superadmin/users", { cache: "no-store" });
       const data = await res.json();
@@ -125,8 +98,6 @@ export function SuperadminUsersManagement() {
       const msg =
         err instanceof Error ? err.message : "Terjadi kesalahan saat memuat data.";
       setAlert({ type: "error", message: msg });
-    } finally {
-      setIsRefreshing(false);
     }
   }, []);
 
@@ -219,95 +190,6 @@ export function SuperadminUsersManagement() {
       );
     });
   }, [users, searchQuery, cityFilter, roleFilter, statusFilter]);
-
-  // Handle Create User Submit
-  async function handleCreateSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setCreateError(null);
-    setIsSubmittingCreate(true);
-
-    try {
-      const res = await fetch("/api/superadmin/users", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(createForm),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Gagal membuat akun pengguna.");
-      }
-
-      setAlert({
-        type: "success",
-        message: `Akun ${createForm.full_name} (${ROLE_LABELS[createForm.role]}) berhasil dibuat.`,
-      });
-
-      const firstActiveCity = cities.find((c) => c.is_active && !c.deleted_at);
-      setCreateForm({
-        full_name: "",
-        email: "",
-        password: "",
-        phone: "",
-        city_id: firstActiveCity?.id || "",
-        role: "admin",
-      });
-      setIsCreateOpen(false);
-      refreshUsers();
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Gagal membuat pengguna.";
-      setCreateError(msg);
-    } finally {
-      setIsSubmittingCreate(false);
-    }
-  }
-
-  // Handle Edit User Open
-  function openEditModal(user: UserListItem) {
-    setEditUser(user);
-    setEditForm({
-      full_name: user.full_name || "",
-      email: user.email || "",
-      phone: user.phone || "",
-      city_id: user.city_id || "",
-      role: (user.role === "superadmin" ? "admin" : user.role) as "admin" | "officer" | "driver",
-    });
-    setEditError(null);
-  }
-
-  // Handle Edit User Submit
-  async function handleEditSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!editUser) return;
-
-    setEditError(null);
-    setIsSubmittingEdit(true);
-
-    try {
-      const res = await fetch(`/api/superadmin/users/${editUser.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(editForm),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Gagal memperbarui data pengguna.");
-      }
-
-      setAlert({
-        type: "success",
-        message: `Data pengguna ${editForm.full_name} berhasil diperbarui.`,
-      });
-      setEditUser(null);
-      refreshUsers();
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Gagal memperbarui pengguna.";
-      setEditError(msg);
-    } finally {
-      setIsSubmittingEdit(false);
-    }
-  }
 
   // Handle Toggle Status
   async function handleToggleStatus() {
@@ -452,37 +334,13 @@ export function SuperadminUsersManagement() {
         </div>
 
         <div className="flex items-center gap-2.5">
-          <button
-            onClick={refreshUsers}
-            disabled={isRefreshing}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-gray-700 bg-white border border-gray-200 hover:bg-gray-50 transition-colors shadow-2xs disabled:opacity-50"
-            title="Muat ulang data"
-          >
-            <RotateCw
-              className={`w-3.5 h-3.5 ${isRefreshing ? "animate-spin" : ""}`}
-            />
-            <span>Segarkan</span>
-          </button>
-
-          <button
-            onClick={() => {
-              const firstActiveCity = cities.find((c) => c.is_active && !c.deleted_at);
-              setCreateForm({
-                full_name: "",
-                email: "",
-                password: "",
-                phone: "",
-                city_id: firstActiveCity?.id || "",
-                role: "admin",
-              });
-              setCreateError(null);
-              setIsCreateOpen(true);
-            }}
+          <Link
+            href="/superadmin/users/new"
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 transition-colors shadow-sm"
           >
             <UserPlus className="w-4 h-4 text-amber-400" />
             <span>Tambah Pengguna</span>
-          </button>
+          </Link>
         </div>
       </div>
 
@@ -750,13 +608,13 @@ export function SuperadminUsersManagement() {
                           <Eye className="w-4 h-4" />
                         </button>
 
-                        <button
-                          onClick={() => openEditModal(user)}
+                        <Link
+                          href={`/superadmin/users/${user.id}/edit`}
                           className="p-1.5 text-gray-500 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
                           title="Edit Pengguna"
                         >
                           <Pencil className="w-4 h-4" />
-                        </button>
+                        </Link>
 
                         <button
                           onClick={() => setToggleUser(user)}
@@ -783,412 +641,9 @@ export function SuperadminUsersManagement() {
         )}
       </div>
 
-      {/* Modal Tambah Pengguna */}
-      {isCreateOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-900 text-white">
-              <div className="flex items-center gap-2">
-                <UserPlus className="w-5 h-5 text-amber-400" />
-                <h3 className="font-bold text-sm">Tambah Pengguna Operasional</h3>
-              </div>
-              <button
-                onClick={() => setIsCreateOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
 
-            <form onSubmit={handleCreateSubmit} className="p-5 space-y-4 max-h-[85vh] overflow-y-auto">
-              {createError && (
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{createError}</span>
-                </div>
-              )}
 
-              {/* Role Selection */}
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-                  Pilih Role Pengguna *
-                </label>
-                <div className="grid grid-cols-3 gap-2">
-                  <label
-                    className={`flex flex-col items-center justify-center p-3 rounded-xl border text-center cursor-pointer transition-all ${
-                      createForm.role === "admin"
-                        ? "border-purple-500 bg-purple-50/60 ring-1 ring-purple-500 text-purple-900"
-                        : "border-slate-200 hover:bg-slate-50 text-gray-700"
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="role"
-                      value="admin"
-                      checked={createForm.role === "admin"}
-                      onChange={() => setCreateForm({ ...createForm, role: "admin" })}
-                      className="sr-only"
-                    />
-                    <ShieldCheck className="w-5 h-5 mb-1 text-purple-600" />
-                    <span className="text-xs font-bold">Admin</span>
-                    <span className="text-[10px] text-gray-500">Pimpinan Kota</span>
-                  </label>
 
-                  <label
-                    className={`flex flex-col items-center justify-center p-3 rounded-xl border text-center cursor-pointer transition-all ${
-                      createForm.role === "officer"
-                        ? "border-blue-500 bg-blue-50/60 ring-1 ring-blue-500 text-blue-900"
-                        : "border-slate-200 hover:bg-slate-50 text-gray-700"
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="role"
-                      value="officer"
-                      checked={createForm.role === "officer"}
-                      onChange={() => setCreateForm({ ...createForm, role: "officer" })}
-                      className="sr-only"
-                    />
-                    <UserCheck className="w-5 h-5 mb-1 text-blue-600" />
-                    <span className="text-xs font-bold">Petugas</span>
-                    <span className="text-[10px] text-gray-500">Operasional</span>
-                  </label>
-
-                  <label
-                    className={`flex flex-col items-center justify-center p-3 rounded-xl border text-center cursor-pointer transition-all ${
-                      createForm.role === "driver"
-                        ? "border-amber-500 bg-amber-50/60 ring-1 ring-amber-500 text-amber-900"
-                        : "border-slate-200 hover:bg-slate-50 text-gray-700"
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="role"
-                      value="driver"
-                      checked={createForm.role === "driver"}
-                      onChange={() => setCreateForm({ ...createForm, role: "driver" })}
-                      className="sr-only"
-                    />
-                    <Truck className="w-5 h-5 mb-1 text-amber-600" />
-                    <span className="text-xs font-bold">Pengemudi</span>
-                    <span className="text-[10px] text-gray-500">Sopir Tangki</span>
-                  </label>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  Nama Lengkap *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={createForm.full_name}
-                  onChange={(e) =>
-                    setCreateForm({ ...createForm, full_name: e.target.value })
-                  }
-                  placeholder="cth. Ir. Budi Wicaksono"
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  Email Akun *
-                </label>
-                <input
-                  type="email"
-                  required
-                  value={createForm.email}
-                  onChange={(e) =>
-                    setCreateForm({ ...createForm, email: e.target.value })
-                  }
-                  placeholder="pengguna@tirtaku.id"
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  Password Awal *
-                </label>
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={createForm.password}
-                  onChange={(e) =>
-                    setCreateForm({ ...createForm, password: e.target.value })
-                  }
-                  placeholder="Minimal 6 karakter"
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  Nomor Telepon *
-                </label>
-                <input
-                  type="tel"
-                  required
-                  value={createForm.phone}
-                  onChange={(e) =>
-                    setCreateForm({ ...createForm, phone: e.target.value })
-                  }
-                  placeholder="cth. 081234567890"
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  Wilayah Kota Penugasan *
-                </label>
-                <select
-                  required
-                  value={createForm.city_id}
-                  onChange={(e) =>
-                    setCreateForm({ ...createForm, city_id: e.target.value })
-                  }
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 cursor-pointer"
-                >
-                  <option value="">Pilih Kota Aktif...</option>
-                  {cities
-                    .filter((c) => c.is_active && !c.deleted_at)
-                    .map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} {c.province ? `(${c.province})` : ""}
-                      </option>
-                    ))}
-                </select>
-              </div>
-
-              <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-[11px] text-amber-800 space-y-1">
-                <p className="font-semibold flex items-center gap-1">
-                  <Info className="w-3.5 h-3.5 text-amber-600" />
-                  <span>Kewenangan Role {ROLE_LABELS[createForm.role]}</span>
-                </p>
-                <p className="text-amber-700">
-                  {createForm.role === "admin" &&
-                    "Administrator dapat mengelola akun petugas & pengemudi, armada, serta operasional di kotanya."}
-                  {createForm.role === "officer" &&
-                    "Petugas dapat mencatat sumber air, laporan kekeringan, dan membuat penugasan distribusi."}
-                  {createForm.role === "driver" &&
-                    "Pengemudi bertugas mengantar air bersih dan memperbarui status distribusi yang ditugaskan."}
-                </p>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsCreateOpen(false)}
-                  className="px-3.5 py-2 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100 transition-colors"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmittingCreate}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 transition-colors disabled:opacity-50"
-                >
-                  {isSubmittingCreate ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <UserPlus className="w-3.5 h-3.5 text-amber-400" />
-                  )}
-                  <span>
-                    {isSubmittingCreate ? "Menyimpan..." : "Buat Akun"}
-                  </span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Modal Edit Pengguna */}
-      {editUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            <div className="p-5 border-b border-slate-100 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Pencil className="w-4 h-4 text-amber-600" />
-                <h3 className="font-bold text-sm text-gray-900">
-                  Edit Pengguna Operasional
-                </h3>
-              </div>
-              <button
-                onClick={() => setEditUser(null)}
-                className="p-1 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleEditSubmit} className="p-5 space-y-4 max-h-[85vh] overflow-y-auto">
-              {editError && (
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{editError}</span>
-                </div>
-              )}
-
-              {/* Role Selection */}
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-                  Role Pengguna
-                </label>
-                <div className="grid grid-cols-3 gap-2">
-                  <label
-                    className={`flex flex-col items-center justify-center p-2.5 rounded-xl border text-center cursor-pointer transition-all ${
-                      editForm.role === "admin"
-                        ? "border-purple-500 bg-purple-50/60 ring-1 ring-purple-500 text-purple-900"
-                        : "border-slate-200 hover:bg-slate-50 text-gray-700"
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="edit-role"
-                      value="admin"
-                      checked={editForm.role === "admin"}
-                      onChange={() => setEditForm({ ...editForm, role: "admin" })}
-                      className="sr-only"
-                    />
-                    <ShieldCheck className="w-4 h-4 mb-1 text-purple-600" />
-                    <span className="text-xs font-bold">Admin</span>
-                  </label>
-
-                  <label
-                    className={`flex flex-col items-center justify-center p-2.5 rounded-xl border text-center cursor-pointer transition-all ${
-                      editForm.role === "officer"
-                        ? "border-blue-500 bg-blue-50/60 ring-1 ring-blue-500 text-blue-900"
-                        : "border-slate-200 hover:bg-slate-50 text-gray-700"
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="edit-role"
-                      value="officer"
-                      checked={editForm.role === "officer"}
-                      onChange={() => setEditForm({ ...editForm, role: "officer" })}
-                      className="sr-only"
-                    />
-                    <UserCheck className="w-4 h-4 mb-1 text-blue-600" />
-                    <span className="text-xs font-bold">Petugas</span>
-                  </label>
-
-                  <label
-                    className={`flex flex-col items-center justify-center p-2.5 rounded-xl border text-center cursor-pointer transition-all ${
-                      editForm.role === "driver"
-                        ? "border-amber-500 bg-amber-50/60 ring-1 ring-amber-500 text-amber-900"
-                        : "border-slate-200 hover:bg-slate-50 text-gray-700"
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="edit-role"
-                      value="driver"
-                      checked={editForm.role === "driver"}
-                      onChange={() => setEditForm({ ...editForm, role: "driver" })}
-                      className="sr-only"
-                    />
-                    <Truck className="w-4 h-4 mb-1 text-amber-600" />
-                    <span className="text-xs font-bold">Pengemudi</span>
-                  </label>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  Nama Lengkap *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={editForm.full_name}
-                  onChange={(e) =>
-                    setEditForm({ ...editForm, full_name: e.target.value })
-                  }
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  Email Akun *
-                </label>
-                <input
-                  type="email"
-                  required
-                  value={editForm.email}
-                  onChange={(e) =>
-                    setEditForm({ ...editForm, email: e.target.value })
-                  }
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  Nomor Telepon
-                </label>
-                <input
-                  type="tel"
-                  value={editForm.phone}
-                  onChange={(e) =>
-                    setEditForm({ ...editForm, phone: e.target.value })
-                  }
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  Wilayah Kota Penugasan
-                </label>
-                <select
-                  value={editForm.city_id}
-                  onChange={(e) =>
-                    setEditForm({ ...editForm, city_id: e.target.value })
-                  }
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 cursor-pointer"
-                >
-                  {cities
-                    .filter((c) => c.is_active && !c.deleted_at)
-                    .map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} {c.province ? `(${c.province})` : ""}
-                      </option>
-                    ))}
-                </select>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setEditUser(null)}
-                  className="px-3.5 py-2 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100 transition-colors"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmittingEdit}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 transition-colors disabled:opacity-50"
-                >
-                  {isSubmittingEdit && (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  )}
-                  <span>
-                    {isSubmittingEdit ? "Menyimpan..." : "Simpan Perubahan"}
-                  </span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
 
       {/* Modal Detail Pengguna */}
       {detailUser && (
@@ -1282,17 +737,13 @@ export function SuperadminUsersManagement() {
               </div>
 
               <div className="pt-2 flex justify-between items-center">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const target = detailUser;
-                    setDetailUser(null);
-                    openEditModal(target);
-                  }}
+                <Link
+                  href={`/superadmin/users/${detailUser.id}/edit`}
+                  onClick={() => setDetailUser(null)}
                   className="text-xs font-semibold text-amber-600 hover:text-amber-800"
                 >
                   Edit Akun Ini
-                </button>
+                </Link>
 
                 <button
                   onClick={() => setDetailUser(null)}

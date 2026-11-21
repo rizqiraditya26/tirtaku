@@ -80,9 +80,9 @@ Warna dapat disesuaikan dalam implementasi dengan tetap mempertahankan kontras W
 Tautan ke halaman **Profil Pengguna** (`/profile`) dan aksi **Keluar** (*Logout*) diakses secara terpusat melalui **dropdown avatar profil di bilah atas (*headbar*)**, sehingga tidak dimasukkan ke dalam daftar menu vertikal sidebar.
 
 **Superadmin (Sidebar):**
-- Dashboard Nasional
-- Kota
-- Pengguna
+- Dashboard Nasional (`/superadmin`)
+- Kota (`/superadmin/cities`)
+- Pengguna (`/superadmin/users`, sub-halaman: `/superadmin/users/new`, `/superadmin/users/[id]/edit`)
 - Sumber Air (nasional)
 - Laporan (nasional)
 - Armada (nasional)
@@ -91,8 +91,8 @@ Tautan ke halaman **Profil Pengguna** (`/profile`) dan aksi **Keluar** (*Logout*
 - Analitik
 
 **Admin (Sidebar):**
-- Dashboard
-- Pengguna
+- Dashboard (`/admin`)
+- Pengguna (`/admin/users`, sub-halaman: `/admin/users/new`, `/admin/users/[id]/edit`)
 - Sumber Air
 - Laporan
 - Armada
@@ -193,13 +193,36 @@ Aksi:
 - **Pulihkan (*Restore*)**: Mengembalikan kota terhapus menjadi `deleted_at = NULL` dan `is_active = false` (masuk ke kategori Nonaktif; Superadmin harus mengaktifkannya kembali secara terpisah).
 Integritas data historis: Profil pengguna, sumber air, laporan kekeringan, armada, dan distribusi pada kota terhapus tetap tersimpan utuh dan tidak terhapus.
 
-### 5.4 Pengguna — `/superadmin/users` dan `/users`
+### 5.4 Pengguna — `/superadmin/users` dan `/admin/users`
 
-Tabel: nama, nomor telepon, role, kota, status akun, tanggal dibuat.  
-Urutan default baris: diurutkan secara default berdasarkan hierarki role: **Admin &rarr; Officer &rarr; Driver** (urutan sekunder: tanggal dibuat `created_at` terbaru).  
-Filter: nama, role, status, kota (superadmin); admin hanya data sesuai kota dan profil yang boleh dibaca. Superadmin dapat menjangkau seluruh akun operasional lintas kota.  
-Form tambah: nama, email, nomor telepon, role, kota (superadmin memilih kota; admin tidak memilih kota). Dropdown pilihan kota hanya menampilkan kota aktif dan belum terhapus (`is_active = true AND deleted_at IS NULL`). Password awal ditetapkan melalui alur Auth yang aman; jangan menyimpan password di tabel `profiles`.  
-Aksi: edit nama/telepon, aktif/nonaktif. Role dan kota tidak dapat diedit oleh admin. Superadmin dapat mengelola profil non-superadmin sesuai trigger. Tidak ada tombol hapus. Akun pengguna lama tetap terikat ke `city_id` yang tersimpan, namun jika kota nonaktif atau terhapus, hak akses operasional akun diblokir oleh helper function `is_active_user()`.
+Tabel: nama pengguna & email, nomor telepon, role sistem, wilayah kota (pada Superadmin), status akun, tanggal terdaftar, aksi.  
+Urutan default baris:
+- **Admin**: Akun Administrator yang sedang login selalu diprioritaskan berada di baris paling atas (`currentAdminId` urutan pertama), disusul hierarki role (**Admin &rarr; Officer &rarr; Driver**), dan urutan sekunder tanggal dibuat `created_at DESC`.
+- **Superadmin**: Diurutkan berdasarkan hierarki role (**Admin &rarr; Officer &rarr; Driver**) dan urutan sekunder `created_at DESC`.
+
+Filter & Pencarian:
+- **Admin**: Pencarian nama/email, filter role (Semua/Admin/Petugas/Driver), status akun (Semua/Aktif/Nonaktif).
+- **Superadmin**: Pencarian nama/email, filter wilayah kota (Semua Kota/per kota aktif), filter role (Semua/Admin/Petugas/Driver), status akun (Semua/Aktif/Nonaktif).
+
+Halaman Khusus Formulir (Non-Modal Form Architecture):
+- **Tambah Pengguna**: Fitur tambah akun dipindahkan ke halaman terpisah (bukan modal) untuk fokus pengisian data yang optimal:
+  - Admin: `/admin/users/new` — Hanya dapat mendaftarkan akun `officer` atau `driver`. Wilayah operasional otomatis terkunci pada kota Admin dengan badge status informatif.
+  - Superadmin: `/superadmin/users/new` — Dapat mendaftarkan akun `admin`, `officer`, atau `driver`. Dropdown wilayah penugasan hanya menampilkan kota yang aktif dan belum dihapus (`is_active = true AND deleted_at IS NULL`).
+  - Password awal ditetapkan melalui Supabase Auth Admin API di server (tidak pernah disimpan di tabel `profiles`).
+- **Edit Pengguna**: Fitur edit akun pengguna dipindahkan ke halaman terpisah (bukan modal):
+  - Admin: `/admin/users/[id]/edit` — Mengubah nama, email, dan nomor telepon akun lapangan atau profilnya sendiri. Role dan wilayah kota berstatus *read-only* (terkunci). Sesama Admin tidak dapat saling mengedit (tombol edit di tabel berstatus *disabled* dengan tooltip peringatan).
+  - Superadmin: `/superadmin/users/[id]/edit` — Mengubah nama, email, nomor telepon, role penugasan operasional, serta melakukan mutasi penugasan ke kota lain yang berstatus aktif dan belum dihapus (`is_active = true AND deleted_at IS NULL`).
+
+Modal Tersedia:
+- **Modal Detail Pengguna**: Ringkasan data akun lengkap. Pada Superadmin, menampilkan detail audit teknis internal `User ID (Auth)` dan `Dibuat Oleh (Creator ID)`. Pada Admin, informasi ID teknis ini disembunyikan untuk menjaga privasi sistem.
+- **Modal Konfirmasi Status**: Konfirmasi pengaktifan atau penonaktifan akun (`is_active`). Tidak tersedia tombol hapus fisik (`DELETE`). Akun berstatus Admin atau akun yang sedang digunakan login tidak dapat dinonaktifkan oleh Admin.
+
+Keamanan & Privasi Role:
+- Role `superadmin` disembunyikan sepenuhnya dari Admin. Admin tidak mengetahui keberadaan role di atas Administrator.
+- Sesama Admin dalam satu kota dapat saling melihat profil satu sama lain di tabel `/admin/users`, namun tidak dapat saling mengedit atau menonaktifkan akun.
+
+Pembaruan Data Otomatis (*Auto-Refresh*):
+- Tombol refresh manual ditiadakan. Sistem melakukan *auto-refresh* data secara reaktif saat halaman dimuat pertama kali (*initial mount*), setelah penambahan pengguna baru, setelah pembaruan data profil, serta setelah perubahan status aktif/nonaktif akun.
 
 ### 5.5 Dashboard kota — `/dashboard`
 

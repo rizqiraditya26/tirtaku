@@ -5,7 +5,8 @@ import type { UserListItem, UserRole } from "@/types/database";
 
 /**
  * GET /api/admin/users
- * Mengambil daftar pengguna dalam wilayah operasional kota admin yang login.
+ * Mengambil daftar seluruh pengguna operasional (admin, officer, driver) di kota admin yang login.
+ * Sesama administrator di kota yang sama dapat saling melihat profil.
  * Akun superadmin sepenuhnya dikecualikan dari query, daftar, dan statistik.
  */
 export async function GET() {
@@ -39,8 +40,7 @@ export async function GET() {
   }
 
   // 2. Query data profil pengguna:
-  // - Hanya ambil role officer dan driver di kota admin (admin tidak boleh melihat admin lain).
-  // - Sertakan akun admin sendiri agar nama dan statusnya muncul di UI.
+  // - Ambil seluruh akun operasional (admin, officer, driver) di wilayah kota yang sama.
   // - Superadmin sepenuhnya dikecualikan dari query maupun hasil.
   let query = supabaseAdmin
     .from("profiles")
@@ -48,12 +48,10 @@ export async function GET() {
     .order("created_at", { ascending: false });
 
   if (cityId) {
-    // officer/driver di kota yang sama, ATAU akun admin sendiri (untuk tampilan profil diri)
-    query = query.or(
-      `and(city_id.eq.${cityId},role.in.(officer,driver)),id.eq.${auth.adminUser.id}`
-    );
+    // Seluruh pengguna operasional di kota yang sama (admin, officer, driver)
+    query = query.eq("city_id", cityId).in("role", ["admin", "officer", "driver"]);
   } else {
-    // Tanpa city_id tidak ada yang boleh ditampilkan (guard seharusnya sudah menolak di verifyAdminApi)
+    // Fallback akun diri sendiri jika tanpa city_id
     query = query.eq("id", auth.adminUser!.id);
   }
 
@@ -69,9 +67,9 @@ export async function GET() {
     );
   }
 
-  // Double filter di layer aplikasi: pastikan superadmin dan admin lain sama sekali tidak lolos.
+  // Filter pengaman ganda di layer aplikasi: pastikan superadmin tidak lolos dan city_id cocok
   const profiles = (rawProfiles ?? []).filter(
-    (p) => p.role !== "superadmin" && (p.role !== "admin" || p.id === auth.adminUser!.id)
+    (p) => p.role !== "superadmin" && (cityId ? p.city_id === cityId : p.id === auth.adminUser!.id)
   );
 
   // 3. Ambil email dari Supabase Auth Admin
@@ -101,20 +99,27 @@ export async function GET() {
     updated_at: p.updated_at,
   }));
 
-  // 5. Urutkan pengguna secara default berdasarkan role: Admin -> Officer -> Driver
+  // 5. Urutkan pengguna:
+  // - Akun admin yang login selalu paling atas
+  // - Hierarki role: Admin -> Officer -> Driver
+  // - Sekunder: waktu pembuatan akun (terbaru lebih dahulu)
   const ROLE_SORT_ORDER: Record<string, number> = {
     admin: 1,
     officer: 2,
     driver: 3,
   };
 
+  const currentAdminUserId = auth.adminUser.id;
+
   users.sort((a, b) => {
+    if (a.id === currentAdminUserId) return -1;
+    if (b.id === currentAdminUserId) return 1;
+
     const orderA = ROLE_SORT_ORDER[a.role] ?? 99;
     const orderB = ROLE_SORT_ORDER[b.role] ?? 99;
     if (orderA !== orderB) {
       return orderA - orderB;
     }
-    // Sekunder: waktu pembuatan akun (terbaru lebih dahulu)
     return (
       new Date(b.created_at || 0).getTime() -
       new Date(a.created_at || 0).getTime()

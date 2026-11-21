@@ -165,7 +165,7 @@ Aturan:
 |---|---|---|---|---|
 | Dashboard | Nasional | Kota sendiri | Kota sendiri | Tugas sendiri |
 | Kota | Lihat/tambah/ubah | Lihat kota aktif | Lihat kota aktif | Lihat kota aktif |
-| Profil pengguna | Lihat semua; kelola selain superadmin | Profil sendiri + officer/driver kota sendiri | Profil sendiri; baca driver kota sendiri | Profil sendiri |
+| Profil pengguna | Lihat semua; kelola selain superadmin | Pengguna kota sendiri (lihat sesama admin, officer, driver; kelola officer/driver) | Profil sendiri; baca driver kota sendiri | Profil sendiri |
 | Membuat akun | Admin/officer/driver via server | Officer/driver kota sendiri via server | Tidak | Tidak |
 | Sumber air | Lintas kota | Baca/tambah/ubah/hapus kota sendiri | Baca/tambah/ubah kota sendiri | Tidak ada halaman/aksi aplikasi |
 | Laporan | Lintas kota | Baca/tambah/ubah/hapus kota sendiri | Baca/tambah/ubah kota sendiri | Tidak ada halaman/aksi aplikasi |
@@ -275,18 +275,30 @@ Setiap tahap adalah unit kerja tersendiri. Jangan lanjut ke tahap berikutnya seb
 
 ### Tahap 4 — Manajemen pengguna
 
-- [x] Superadmin dapat membuat akun `admin`, `officer`, `driver` untuk kota yang dipilih.
-- [x] Admin hanya dapat membuat `officer`/`driver`; server menetapkan `city_id` dari profil admin.
+- [x] Superadmin dapat membuat akun `admin`, `officer`, `driver` untuk kota yang dipilih melalui halaman `/superadmin/users/new`.
+- [x] Admin hanya dapat membuat `officer`/`driver` melalui halaman `/admin/users/new`; server menetapkan `city_id` dari profil admin dan mengunci pilihan kota.
+- [x] Fitur Tambah Pengguna dan Edit Pengguna diimplementasikan pada **halaman khusus baru (dedicated page)** tanpa menggunakan modal:
+  - Admin: `/admin/users/new` (tambah pengguna) dan `/admin/users/[id]/edit` (edit pengguna).
+  - Superadmin: `/superadmin/users/new` (tambah pengguna nasional) dan `/superadmin/users/[id]/edit` (edit pengguna operasional & mutasi).
+  - Modal hanya digunakan untuk ringkasan detail akun dan konfirmasi status aktif/nonaktif.
 - [x] Buat Auth user di server melalui Supabase Auth Admin API. Setelah itu buat baris `profiles` memakai service role di server.
 - [x] Isi `created_by` dari actor server yang tervalidasi; jangan menerima nilai `created_by` dari browser.
 - [x] Tangani kegagalan antarproses Auth dan insert profile. Jangan meninggalkan Auth user tanpa profil secara diam-diam; tampilkan error dan lakukan kompensasi aman yang tercatat bila memungkinkan.
-- [x] Tampilkan daftar pengguna sesuai batas RLS (diurutkan default berdasarkan hierarki role: Admin, Officer, Driver, sekunder `created_at DESC`).
+- [x] Tampilkan daftar pengguna sesuai batas RLS:
+  - Pada Admin: Akun admin yang sedang login diprioritaskan berada di **baris paling atas**, diikuti urutan hierarki role (Admin, Officer, Driver) dan sekunder `created_at DESC`.
+  - Pada Superadmin: Diurutkan berdasarkan hierarki role (Admin, Officer, Driver) dan sekunder `created_at DESC`.
+- [x] Sesama Admin di kota yang sama dapat saling melihat di daftar pengguna (`/admin/users`).
+- [x] Sesama Admin tidak dapat saling mengedit: tombol edit dinonaktifkan (*disabled*) dengan keterangan bahwa sesama Administrator tidak dapat saling mengedit.
+- [x] Role akun pengguna dikunci untuk Admin (read-only); hanya Superadmin yang memiliki wewenang mengubah role operasional akun.
+- [x] Superadmin disembunyikan dari Admin: Admin tidak mengetahui adanya role di atas Admin (role Superadmin sepenuhnya tidak terlihat oleh Admin).
+- [x] Informasi teknis internal disembunyikan dari Admin: `User ID (Auth)` dan `Creator ID / Admin ID` hanya dapat dilihat oleh Superadmin pada modal detail pengguna.
+- [x] Tombol refresh manual dihapus; implementasi **auto-refresh** data otomatis saat halaman dimuat (*initial mount*), setelah penambahan pengguna, pengubahan data profil, serta saat pengaktifan/penonaktifan akun.
 - [x] Admin dapat mengubah nama, telepon, dan status aktif officer/driver di kota sendiri; tidak dapat mengubah role/kota.
-- [x] Superadmin dapat mengelola akun operasional lintas kota sesuai aturan trigger; tidak dapat menonaktifkan superadmin.
+- [x] Superadmin dapat mengelola akun operasional lintas kota sesuai aturan trigger; dapat memutasikan kota penugasan pengguna ke kota berstatus aktif dan belum dihapus (`is_active = true AND deleted_at IS NULL`); tidak dapat menonaktifkan superadmin.
 - [x] Gunakan nonaktifkan akun; jangan sediakan delete akun.
 - [x] Jangan membuat fitur menambah superadmin kedua.
 
-**Kriteria selesai:** user creation, scope, deactivation, profile edit, dan error handling teruji. Uji request dengan city_id/role palsu tidak boleh berhasil.
+**Kriteria selesai:** user creation, scope, deactivation, profile edit, halaman baru /new dan /[id]/edit, penyembunyian hierarki superadmin dan ID teknis, auto-refresh, serta error handling teruji. Uji request dengan city_id/role palsu tidak boleh berhasil.
 
 ### Tahap 5 — Modul sumber air
 

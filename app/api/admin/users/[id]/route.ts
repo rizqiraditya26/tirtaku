@@ -4,6 +4,96 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { Profile } from "@/types/database";
 
 /**
+ * GET /api/admin/users/[id]
+ * Mengambil detail profil satu pengguna untuk halaman edit Administrator.
+ */
+export async function GET(
+  _request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const auth = await verifyAdminApi();
+  if (!auth.authorized || !auth.adminUser) {
+    return NextResponse.json(
+      { error: auth.errorResponse?.message || "Unauthorized" },
+      { status: auth.errorResponse?.status || 401 }
+    );
+  }
+
+  const { id: targetUserId } = await context.params;
+  if (!targetUserId) {
+    return NextResponse.json(
+      { error: "ID pengguna tidak valid." },
+      { status: 400 }
+    );
+  }
+
+  const supabaseAdmin = createAdminClient();
+
+  const { data: targetProfile, error: targetError } = await supabaseAdmin
+    .from("profiles")
+    .select("id, full_name, phone, role, city_id, is_active, created_by, created_at, updated_at")
+    .eq("id", targetUserId)
+    .maybeSingle();
+
+  if (targetError || !targetProfile) {
+    return NextResponse.json(
+      { error: "Pengguna yang dituju tidak ditemukan." },
+      { status: 404 }
+    );
+  }
+
+  if (targetProfile.role === "superadmin") {
+    return NextResponse.json(
+      { error: "Pengguna yang dituju tidak ditemukan." },
+      { status: 404 }
+    );
+  }
+
+  if (!targetProfile.city_id || targetProfile.city_id !== auth.cityId) {
+    return NextResponse.json(
+      {
+        error: "Akses ditolak. Pengguna berada di luar wilayah operasional kota Anda.",
+      },
+      { status: 403 }
+    );
+  }
+
+  // Jika target adalah admin lain (bukan diri sendiri), tolak pengeditan
+  if (targetProfile.role === "admin" && targetUserId !== auth.adminUser.id) {
+    return NextResponse.json(
+      {
+        error: "Sesama Administrator tidak dapat saling mengedit.",
+      },
+      { status: 403 }
+    );
+  }
+
+  const { data: authUserData } = await supabaseAdmin.auth.admin.getUserById(targetUserId);
+
+  let cityName = "Kota Semarang";
+  if (targetProfile.city_id) {
+    const { data: cityData } = await supabaseAdmin
+      .from("cities")
+      .select("name")
+      .eq("id", targetProfile.city_id)
+      .maybeSingle();
+    if (cityData?.name) {
+      cityName = cityData.name;
+    }
+  }
+
+  return NextResponse.json({
+    success: true,
+    user: {
+      ...targetProfile,
+      email: authUserData?.user?.email || "-",
+      city_name: cityName,
+    },
+    currentAdminId: auth.adminUser.id,
+  });
+}
+
+/**
  * PATCH /api/admin/users/[id]
  * Mengedit profil pengguna (nama, telepon, email) atau mengubah status aktif/nonaktif.
  *

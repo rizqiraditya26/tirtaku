@@ -350,8 +350,12 @@ export function AppShell({ user, children }: AppShellProps) {
   const getBreadcrumbTitle = () => {
     if (pathname === "/profile") return "Profil Pengguna";
     if (pathname === "/superadmin") return "Dashboard Nasional";
+    if (pathname === "/superadmin/users/new") return "Tambah Pengguna";
+    if (pathname.includes("/superadmin/users/") && pathname.endsWith("/edit")) return "Edit Pengguna";
     if (pathname.startsWith("/superadmin/users")) return "Manajemen Pengguna";
     if (pathname === "/admin") return "Dashboard Kota";
+    if (pathname === "/admin/users/new") return "Tambah Pengguna";
+    if (pathname.includes("/admin/users/") && pathname.endsWith("/edit")) return "Edit Pengguna";
     if (pathname.startsWith("/admin/users")) return "Manajemen Pengguna";
     if (pathname === "/officer") return "Dashboard Petugas";
     if (pathname === "/driver") return "Tugas Distribusi";
