@@ -202,25 +202,10 @@ export async function POST(request: Request) {
     );
   }
 
-  // Validasi Ketat: Superadmin TIDAK BOLEH dibuat melalui web API
-  if (role === "superadmin") {
-    return NextResponse.json(
-      { error: "Pembuatan akun Superadmin tidak diizinkan melalui antarmuka web." },
-      { status: 403 }
-    );
-  }
-
-  // Validasi Role Wajib: Admin TIDAK BOLEH membuat akun admin lain!
-  if (role === "admin") {
-    return NextResponse.json(
-      { error: "Administrator tidak diizinkan membuat akun Administrator. Pembuatan akun Administrator dikelola oleh Superadmin." },
-      { status: 403 }
-    );
-  }
-
+  // Validasi Role Wajib: Administrator hanya berwenang membuat akun Petugas atau Pengemudi
   if (role !== "officer" && role !== "driver") {
     return NextResponse.json(
-      { error: "Role pengguna tidak valid. Role yang diizinkan hanya 'officer' atau 'driver'." },
+      { error: "Role pengguna tidak valid. Anda hanya dapat membuat akun Petugas atau Pengemudi." },
       { status: 400 }
     );
   }

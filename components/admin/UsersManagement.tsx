@@ -754,7 +754,7 @@ export function UsersManagement() {
                             }`}
                             title={
                               isOtherAdmin
-                                ? "Sesama Administrator tidak dapat saling mengedit (dikelola oleh Superadmin)"
+                                ? "Sesama Administrator tidak dapat saling mengedit"
                                 : "Edit Pengguna"
                             }
                             aria-label="Edit Pengguna"
@@ -1148,7 +1148,7 @@ export function UsersManagement() {
                       {ROLE_LABELS[editUser.role]}
                     </p>
                     <p className="text-[11px] text-gray-500">
-                      Role akun pengguna dikunci dan hanya dapat diubah oleh Superadmin.
+                      Role akun pengguna telah ditetapkan dan tidak dapat diubah.
                     </p>
                   </div>
                 </div>
@@ -1253,28 +1253,12 @@ export function UsersManagement() {
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between py-1.5 border-b border-slate-50">
+                <div className="flex items-center justify-between py-1.5">
                   <span className="text-gray-500">Tanggal Didaftarkan:</span>
                   <span className="font-medium text-gray-800">
                     {formatDate(detailUser.created_at)}
                   </span>
                 </div>
-
-                <div className="flex flex-col gap-1 py-1.5 border-b border-slate-50">
-                  <span className="text-gray-500">User ID (Auth):</span>
-                  <span className="font-mono text-[11px] text-gray-600 bg-slate-100 p-1.5 rounded select-all break-all">
-                    {detailUser.id}
-                  </span>
-                </div>
-
-                {detailUser.created_by && (
-                  <div className="flex flex-col gap-1 py-1.5">
-                    <span className="text-gray-500">Dibuat Oleh (Admin ID):</span>
-                    <span className="font-mono text-[11px] text-gray-600 bg-slate-100 p-1.5 rounded select-all break-all">
-                      {detailUser.created_by}
-                    </span>
-                  </div>
-                )}
               </div>
             </div>
 

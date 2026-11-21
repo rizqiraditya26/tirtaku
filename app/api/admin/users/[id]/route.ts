@@ -98,12 +98,12 @@ export async function PATCH(
   }
 
   // 5. Penolakan Keras Mutasi Role dan Kota oleh Admin:
-  // Role dan kota pengguna dikunci dan hanya dapat diubah oleh Superadmin.
+  // Role dan kota pengguna dikunci dan bersifat tetap.
   if (body.role !== undefined && body.role !== targetProfile.role) {
     return NextResponse.json(
       {
         error:
-          "Akses ditolak. Pengubahan role akun pengguna hanya dapat dilakukan oleh Superadmin.",
+          "Akses ditolak. Role akun pengguna telah ditetapkan dan tidak dapat diubah.",
       },
       { status: 403 }
     );
@@ -113,7 +113,7 @@ export async function PATCH(
     return NextResponse.json(
       {
         error:
-          "Akses ditolak. Pemindahan wilayah operasional kota hanya dapat dilakukan oleh Superadmin.",
+          "Akses ditolak. Wilayah operasional pengguna telah ditetapkan dan tidak dapat dipindahkan.",
       },
       { status: 403 }
     );
@@ -136,7 +136,7 @@ export async function PATCH(
       return NextResponse.json(
         {
           error:
-            "Akun Administrator tidak dapat dinonaktifkan melalui halaman ini. Pengelolaan status Administrator dilakukan oleh Superadmin.",
+            "Akses ditolak. Status akun Administrator tidak dapat diubah melalui antarmuka ini.",
         },
         { status: 403 }
       );
