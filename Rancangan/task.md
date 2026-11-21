@@ -64,11 +64,18 @@ Database yang tersedia memiliki enam tabel aplikasi berikut. Profil login terhub
 | Kolom | Kegunaan / aturan |
 |---|---|
 | `id` | UUID primary key. |
-| `name` | Nama kota/kabupaten. |
-| `province` | Nama provinsi. |
+| `name` | Nama kota/kabupaten (wajib diisi). |
+| `province` | Nama provinsi (wajib diisi / NOT NULL). |
 | `latitude`, `longitude` | Boleh keduanya `NULL`; jika terisi harus berpasangan dan dalam rentang koordinat. |
-| `is_active` | Status kota. Tidak boleh dihapus permanen dari aplikasi. |
+| `is_active` | Status operasional kota (`true` = beroperasi, `false` = ditangguhkan/nonaktif). |
+| `deleted_at` | Waktu soft delete (`TIMESTAMPTZ NULL`). `NULL` = belum dihapus, `NOT NULL` = terhapus. |
 | `created_at`, `updated_at` | Metadata otomatis; jangan diubah oleh form. |
+
+Aturan Matriks Status Kota:
+- **Aktif**: `is_active = true` DAN `deleted_at IS NULL`. Kota dapat dipilih dan operasional berjalan.
+- **Nonaktif**: `is_active = false` DAN `deleted_at IS NULL`. Kota ditangguhkan sementara; akun operasional terkunci, data operasional baru tidak dapat dibuat.
+- **Terhapus (Soft Delete)**: `is_active = false` DAN `deleted_at IS NOT NULL`. Kota disembunyikan dari daftar normal dan dropdown operasional. Tidak ada penghapusan fisik (`DELETE`).
+- **Kombinasi Dilarang**: `is_active = true` DAN `deleted_at IS NOT NULL` dicegah oleh check constraint database `chk_cities_deleted_status`.
 
 ### 3.2 `profiles`
 
@@ -150,7 +157,7 @@ Aturan:
 | `distributions.water_source_id` → `water_sources.id` | `ON DELETE SET NULL` |
 | `distributions.report_id` → `drought_reports.id` | `ON DELETE SET NULL` |
 
-`cities` tidak dapat dihapus fisik. Kota tidak dapat dinonaktifkan ketika masih memiliki distribusi aktif. Distribusi tidak dapat dihapus fisik. Penghapusan sumber air/laporan dapat mengosongkan FK pada distribusi, tetapi catatan distribusinya tetap ada. Akun dinonaktifkan melalui `is_active`, bukan tombol hapus.
+`cities` tidak dapat dihapus fisik. Penghapusan kota menggunakan mekanisme **Soft Delete** (`is_active = false` dan `deleted_at = now()`). Kota tidak dapat dinonaktifkan atau dihapus (soft delete) bila masih memiliki distribusi aktif berstatus `dijadwalkan` atau `proses`. Pemulihan kota terhapus mengembalikan `deleted_at = NULL` dan `is_active = false` (masuk ke kategori Nonaktif; pengaktifan kembali dilakukan secara terpisah). Pengeditan kota terhapus dicegah sebelum dipulihkan. Distribusi tidak dapat dihapus fisik. Penghapusan sumber air/laporan dapat mengosongkan FK pada distribusi, tetapi catatan distribusinya tetap ada. Akun dinonaktifkan melalui `is_active`, bukan tombol hapus. Riwayat data operasional historis pada kota terhapus tetap tersimpan utuh dan tidak dipindahkan ke kota lain.
 
 ## 4. Role dan akses aplikasi
 
@@ -247,14 +254,24 @@ Setiap tahap adalah unit kerja tersendiri. Jangan lanjut ke tahap berikutnya seb
 
 ### Tahap 3 — Dashboard superadmin dan manajemen kota
 
-- [ ] Buat dashboard nasional berdasarkan agregasi enam tabel.
-- [ ] Buat daftar dan form kota menggunakan kolom `name`, `province`, `latitude`, `longitude`, `is_active`.
-- [ ] Hanya superadmin dapat INSERT/UPDATE `cities`; tidak ada tombol delete.
-- [ ] Validasi koordinat sebagai pasangan; boleh keduanya kosong.
-- [ ] Cegah penonaktifan kota bila masih ada distribusi berstatus `dijadwalkan`/`proses`; tampilkan pesan database dengan jelas.
-- [ ] Kota awal Kota Semarang tetap ditampilkan dari data database, bukan hardcode sebagai satu-satunya kota.
+- [x] Buat dashboard nasional berdasarkan agregasi enam tabel.
+- [x] Buat daftar dan form kota menggunakan kolom `name`, `province`, `latitude`, `longitude`, `is_active` (urutan default: kota aktif di atas, lalu kota nonaktif).
+- [x] Validasi koordinat sebagai pasangan; boleh keduanya kosong.
+- [x] Kota awal Kota Semarang tetap ditampilkan dari data database, bukan hardcode sebagai satu-satunya kota.
+- [x] Penambahan kolom `cities.deleted_at TIMESTAMPTZ NULL` pada schema database (file migrasi & panduan migrasi manual).
+- [x] Constraint database `chk_cities_deleted_status` untuk mencegah kombinasi `is_active = true AND deleted_at IS NOT NULL`.
+- [x] Implementasi Soft Delete kota oleh Superadmin: mengubah status menjadi `is_active = false` dan `deleted_at = now()`, tanpa DELETE fisik.
+- [x] Proteksi database dan server: cegah penonaktifan dan Soft Delete kota bila masih ada distribusi berstatus `dijadwalkan`/`proses` dengan pesan error yang jelas.
+- [x] Cegah pengeditan kota berstatus terhapus (`deleted_at IS NOT NULL`) sebelum dipulihkan.
+- [x] Implementasi pemulihan (*restore*) kota terhapus: mengembalikan `deleted_at = NULL` dan `is_active = false` (masuk ke kategori Nonaktif).
+- [x] Filter tab Manajemen Kota: Tab Aktif, Tab Nonaktif, dan Tab Terhapus beserta informasi jumlah per kategori.
+- [x] Dialog konfirmasi Soft Delete yang menampilkan nama kota yang akan dihapus secara eksplisit.
+- [x] Penyesuaian helper function `public.is_active_user()` dan RLS policy agar memeriksa `cities.deleted_at IS NULL` dan `cities.is_active = true`.
+- [x] Penyesuaian dropdown kota pada Manajemen Pengguna (hanya menampilkan kota aktif dan belum terhapus: `is_active = true AND deleted_at IS NULL`).
+- [x] Penyesuaian dashboard nasional dan perhitungan KPI (hanya kota aktif `is_active = true AND deleted_at IS NULL` yang dihitung dalam total kota aktif).
+- [x] Pengujian kode & build Next.js (lint, typecheck, production build lulus 100%). Menunggu eksekusi migrasi SQL manual di Supabase oleh pengguna.
 
-**Kriteria selesai:** superadmin dapat melihat data nasional, membuat/mengubah kota, dan menonaktifkan kota hanya bila aturan database terpenuhi.
+**Kriteria selesai:** superadmin dapat melihat data nasional, membuat/mengubah kota, melakukan soft delete dan pemulihan kota sesuai aturan integritas database, kota terhapus tidak muncul di dropdown operasional/manajemen pengguna, serta riwayat operasional historis tetap terjaga.
 
 ### Tahap 4 — Manajemen pengguna
 

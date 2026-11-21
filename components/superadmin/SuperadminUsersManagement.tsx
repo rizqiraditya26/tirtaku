@@ -40,6 +40,15 @@ export function SuperadminUsersManagement() {
     message: string;
   } | null>(null);
 
+  // Auto-dismiss notifikasi setelah 6 detik
+  useEffect(() => {
+    if (!alert) return;
+    const timer = setTimeout(() => {
+      setAlert(null);
+    }, 6000);
+    return () => clearTimeout(timer);
+  }, [alert]);
+
   // Search & Filter
   const [searchQuery, setSearchQuery] = useState("");
   const [cityFilter, setCityFilter] = useState<string>("all");
@@ -297,29 +306,43 @@ export function SuperadminUsersManagement() {
 
   return (
     <div className="space-y-6">
-      {/* Alert Banner */}
+      {/* Toast Notification (Floating Top-Right, Auto-dismiss 6 Detik) */}
       {alert && (
-        <div
-          className={`flex items-center justify-between p-4 rounded-xl border text-sm ${
-            alert.type === "success"
-              ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-              : "bg-rose-50 border-rose-200 text-rose-800"
-          }`}
-        >
-          <div className="flex items-center gap-2.5">
-            {alert.type === "success" ? (
-              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-            ) : (
-              <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />
-            )}
-            <span className="font-medium">{alert.message}</span>
-          </div>
-          <button
-            onClick={() => setAlert(null)}
-            className="p-1 rounded-md hover:bg-black/5 text-gray-500 transition-colors"
+        <div className="fixed top-5 right-5 z-50 max-w-md w-[calc(100%-2.5rem)] sm:w-auto animate-in fade-in slide-in-from-top-4 duration-300 pointer-events-auto">
+          <div
+            className={`flex items-start justify-between gap-3 p-4 rounded-2xl border shadow-xl backdrop-blur-md text-xs transition-all ${
+              alert.type === "success"
+                ? "bg-emerald-50/95 border-emerald-200 text-emerald-900 shadow-emerald-950/10"
+                : "bg-rose-50/95 border-rose-200 text-rose-900 shadow-rose-950/10"
+            }`}
           >
-            <X className="w-4 h-4" />
-          </button>
+            <div className="flex items-start gap-2.5">
+              {alert.type === "success" ? (
+                <div className="w-5 h-5 rounded-full bg-emerald-100 flex items-center justify-center shrink-0 mt-0.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                </div>
+              ) : (
+                <div className="w-5 h-5 rounded-full bg-rose-100 flex items-center justify-center shrink-0 mt-0.5">
+                  <AlertCircle className="w-3.5 h-3.5 text-rose-600" />
+                </div>
+              )}
+              <div className="pr-1">
+                <p className="font-bold text-xs">
+                  {alert.type === "success" ? "Berhasil" : "Gagal"}
+                </p>
+                <p className="text-[11px] leading-relaxed mt-0.5 opacity-90">
+                  {alert.message}
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={() => setAlert(null)}
+              className="text-slate-400 hover:text-slate-700 p-1 rounded-lg hover:bg-black/5 transition-colors shrink-0"
+              aria-label="Tutup notifikasi"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       )}
 
@@ -356,12 +379,13 @@ export function SuperadminUsersManagement() {
 
           <button
             onClick={() => {
+              const firstActiveCity = cities.find((c) => c.is_active && !c.deleted_at);
               setCreateForm({
                 full_name: "",
                 email: "",
                 password: "",
                 phone: "",
-                city_id: cities[0]?.id || "",
+                city_id: firstActiveCity?.id || "",
               });
               setCreateError(null);
               setIsCreateOpen(true);
@@ -724,13 +748,14 @@ export function SuperadminUsersManagement() {
                   }
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 cursor-pointer"
                 >
-                  <option value="">Pilih Kota...</option>
-                  {cities.map((c) => (
-                    <option key={c.id} value={c.id} disabled={!c.is_active}>
-                      {c.name} {c.province ? `(${c.province})` : ""}{" "}
-                      {!c.is_active ? "— [Nonaktif]" : ""}
-                    </option>
-                  ))}
+                  <option value="">Pilih Kota Aktif...</option>
+                  {cities
+                    .filter((c) => c.is_active && !c.deleted_at)
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} {c.province ? `(${c.province})` : ""}
+                      </option>
+                    ))}
                 </select>
               </div>
 
@@ -855,12 +880,13 @@ export function SuperadminUsersManagement() {
                   }
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 cursor-pointer"
                 >
-                  {cities.map((c) => (
-                    <option key={c.id} value={c.id} disabled={!c.is_active}>
-                      {c.name} {c.province ? `(${c.province})` : ""}{" "}
-                      {!c.is_active ? "— [Nonaktif]" : ""}
-                    </option>
-                  ))}
+                  {cities
+                    .filter((c) => c.is_active && !c.deleted_at)
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} {c.province ? `(${c.province})` : ""}
+                      </option>
+                    ))}
                 </select>
               </div>
 

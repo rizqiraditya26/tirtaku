@@ -16,27 +16,37 @@ import type { MapPoint, MapPointType, City } from "@/types/database";
 interface NationalMapProps {
   points: MapPoint[];
   cities: City[];
+  selectedCityId?: string;
+  onSelectCity?: (cityId: string) => void;
 }
 
-export function NationalMap({ points, cities }: NationalMapProps) {
+export function NationalMap({
+  points,
+  cities,
+  selectedCityId: controlledCityId,
+  onSelectCity,
+}: NationalMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
 
   const [selectedType, setSelectedType] = useState<"all" | MapPointType>("all");
-  const [selectedCityId, setSelectedCityId] = useState<string>("all");
+  const [internalCityId, setInternalCityId] = useState<string>("all");
+
+  const effectiveCityId =
+    controlledCityId !== undefined ? controlledCityId : internalCityId;
 
   // Filter titik berdasarkan filter type dan city
   const filteredPoints = useMemo(() => {
     return points.filter((p) => {
       const matchType = selectedType === "all" || p.type === selectedType;
       const matchCity =
-        selectedCityId === "all" ||
-        cities.find((c) => c.id === selectedCityId)?.name.toLowerCase() ===
+        effectiveCityId === "all" ||
+        cities.find((c) => c.id === effectiveCityId)?.name.toLowerCase() ===
           p.cityName.toLowerCase();
       return matchType && matchCity;
     });
-  }, [points, selectedType, selectedCityId, cities]);
+  }, [points, selectedType, effectiveCityId, cities]);
 
   // Inisialisasi peta Leaflet
   useEffect(() => {
@@ -164,28 +174,37 @@ export function NationalMap({ points, cities }: NationalMapProps) {
     });
   }, [filteredPoints]);
 
-  // Fungsi Zoom ke Kota
-  function handleSelectCity(cityId: string) {
-    setSelectedCityId(cityId);
+  // Efek zoom otomatis jika effectiveCityId berubah dari luar
+  useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map) return;
 
-    if (cityId === "all") {
+    if (effectiveCityId === "all") {
       map.flyTo([-3.0, 118.0], 5, { duration: 1.5 });
     } else {
-      const city = cities.find((c) => c.id === cityId);
-      if (city) {
-        // Koordinat default Kota Semarang: -6.9932, 110.4203
-        const lat = city.latitude ?? -6.9932;
-        const lng = city.longitude ?? 110.4203;
-        map.flyTo([lat, lng], 12, { duration: 1.5 });
+      const city = cities.find((c) => c.id === effectiveCityId);
+      if (city && city.latitude && city.longitude) {
+        map.flyTo([city.latitude, city.longitude], 12, { duration: 1.5 });
       }
+    }
+  }, [effectiveCityId, cities]);
+
+  // Fungsi Zoom ke Kota
+  function handleSelectCity(cityId: string) {
+    if (onSelectCity) {
+      onSelectCity(cityId);
+    } else {
+      setInternalCityId(cityId);
     }
   }
 
   // Reset View ke Indonesia
   function handleResetView() {
-    setSelectedCityId("all");
+    if (onSelectCity) {
+      onSelectCity("all");
+    } else {
+      setInternalCityId("all");
+    }
     setSelectedType("all");
     if (mapInstanceRef.current) {
       mapInstanceRef.current.flyTo([-3.0, 118.0], 5, { duration: 1.2 });
@@ -264,7 +283,7 @@ export function NationalMap({ points, cities }: NationalMapProps) {
           </div>
 
           <select
-            value={selectedCityId}
+            value={effectiveCityId}
             onChange={(e) => handleSelectCity(e.target.value)}
             className="text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 cursor-pointer"
           >

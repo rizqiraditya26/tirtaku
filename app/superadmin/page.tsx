@@ -7,23 +7,47 @@ import type {
   NationalDashboardStats,
   MapPoint,
   City,
+  CityOperationalSummary,
 } from "@/types/database";
 
 export default async function SuperadminDashboardPage() {
   const user = await requireRole("superadmin");
   const supabaseAdmin = createAdminClient();
 
-  // 1. Ambil seluruh data kota terdaftar
-  const { data: citiesData } = await supabaseAdmin
+  // 1. Ambil seluruh data kota terdaftar (dengan fallback toleran jika deleted_at belum ada di DB)
+  let rawCitiesData: Array<{
+    id: string;
+    name: string;
+    province: string | null;
+    is_active: boolean;
+    deleted_at?: string | null;
+    latitude: number | null;
+    longitude: number | null;
+  }> = [];
+
+  const { data: qData, error: qError } = await supabaseAdmin
     .from("cities")
-    .select("id, name, province, is_active, latitude, longitude")
+    .select("id, name, province, is_active, deleted_at, latitude, longitude")
+    .order("is_active", { ascending: false })
     .order("name", { ascending: true });
 
-  const cities: City[] = (citiesData ?? []).map((c) => ({
+  if (qError && qError.message.includes("deleted_at")) {
+    const { data: fbData } = await supabaseAdmin
+      .from("cities")
+      .select("id, name, province, is_active, latitude, longitude")
+      .order("is_active", { ascending: false })
+      .order("name", { ascending: true });
+    rawCitiesData = (fbData ?? []).map((c) => ({ ...c, deleted_at: null }));
+  } else {
+    rawCitiesData = qData ?? [];
+  }
+
+  const cities: City[] = rawCitiesData.map((c) => ({
     id: c.id,
     name: c.name,
     province: c.province,
     is_active: c.is_active,
+    deleted_at: c.deleted_at ?? null,
     latitude: c.latitude ? Number(c.latitude) : -6.9932,
     longitude: c.longitude ? Number(c.longitude) : 110.4203,
   }));
@@ -34,13 +58,15 @@ export default async function SuperadminDashboardPage() {
   }
 
   // 2. Ambil metrik akun pengguna (Superadmin dikecualikan dari perhitungan)
-  // Pengguna hanya dihitung aktif jika profilnya aktif DAN wilayah kotanya aktif
+  // Pengguna hanya dihitung aktif jika profilnya aktif DAN kotanya aktif serta belum terhapus
   const { data: profilesData } = await supabaseAdmin
     .from("profiles")
     .select("role, is_active, city_id")
     .neq("role", "superadmin");
 
-  const activeCityIds = new Set(cities.filter((c) => c.is_active).map((c) => c.id));
+  const activeCityIds = new Set(
+    cities.filter((c) => c.is_active && !c.deleted_at).map((c) => c.id)
+  );
   const profiles = profilesData ?? [];
   const activeAdmins = profiles.filter(
     (p) => p.role === "admin" && p.is_active && p.city_id && activeCityIds.has(p.city_id)
@@ -121,6 +147,7 @@ export default async function SuperadminDashboardPage() {
     target_name: string;
     target_address: string | null;
     volume_liter: number;
+    actual_volume_liter: number | null;
     status: string;
     latitude: number;
     longitude: number;
@@ -135,7 +162,68 @@ export default async function SuperadminDashboardPage() {
     // Tabel belum dimigrasi, gunakan default kosong
   }
 
-  // 7. Bentuk titik penanda peta (MapPoint)
+  // 7. Hitung Total Volume Distribusi
+  const totalPlannedVolume = distributionsList.reduce(
+    (acc, d) => acc + (Number(d.volume_liter) || 0),
+    0
+  );
+  const totalActualVolume = distributionsList
+    .filter((d) => d.status === "selesai")
+    .reduce((acc, d) => acc + (Number(d.actual_volume_liter) || 0), 0);
+
+  // 8. Bentuk ringkasan operasional per kota (CityOperationalSummary)
+  const citySummaries: CityOperationalSummary[] = cities.map((c) => {
+    const cityProfiles = profiles.filter((p) => p.city_id === c.id);
+    const cityWaterSources = waterSourcesList.filter((ws) => ws.city_id === c.id);
+    const cityDroughtReports = droughtReportsList.filter((dr) => dr.city_id === c.id);
+    const cityFleets = fleetsList.filter((fl) => fl.city_id === c.id);
+    const cityDistributions = distributionsList.filter((dist) => dist.city_id === c.id);
+
+    const cityAdmins = cityProfiles.filter(
+      (p) => p.role === "admin" && p.is_active && c.is_active && !c.deleted_at
+    ).length;
+    const cityOfficers = cityProfiles.filter(
+      (p) => p.role === "officer" && p.is_active && c.is_active && !c.deleted_at
+    ).length;
+    const cityDrivers = cityProfiles.filter(
+      (p) => p.role === "driver" && p.is_active && c.is_active && !c.deleted_at
+    ).length;
+
+    const activeDistributions = cityDistributions.filter(
+      (d) => d.status === "dijadwalkan" || d.status === "proses"
+    ).length;
+    const completedDistributions = cityDistributions.filter(
+      (d) => d.status === "selesai"
+    ).length;
+
+    const plannedVol = cityDistributions.reduce(
+      (acc, d) => acc + (Number(d.volume_liter) || 0),
+      0
+    );
+    const actualVol = cityDistributions
+      .filter((d) => d.status === "selesai")
+      .reduce((acc, d) => acc + (Number(d.actual_volume_liter) || 0), 0);
+
+    return {
+      id: c.id,
+      name: c.name,
+      province: c.province ?? null,
+      is_active: c.is_active,
+      deleted_at: c.deleted_at ?? null,
+      activeAdmins: cityAdmins,
+      activeOfficers: cityOfficers,
+      activeDrivers: cityDrivers,
+      waterSourcesCount: cityWaterSources.length,
+      droughtReportsCount: cityDroughtReports.length,
+      fleetsCount: cityFleets.length,
+      activeDistributionsCount: activeDistributions,
+      completedDistributionsCount: completedDistributions,
+      totalPlannedVolume: plannedVol,
+      totalActualVolume: actualVol,
+    };
+  });
+
+  // 9. Bentuk titik penanda peta (MapPoint)
   const mapPoints: MapPoint[] = [];
 
   // Sumber Air
@@ -198,12 +286,17 @@ export default async function SuperadminDashboardPage() {
     });
   });
 
-  // 8. Kompilasi data ringkasan statistik
+  // 10. Kompilasi data ringkasan statistik (hanya menghitung kota belum terhapus)
+  const nonDeletedCities = cities.filter((c) => !c.deleted_at);
+  const activeCitiesCount = nonDeletedCities.filter((c) => c.is_active).length;
+
   const stats: NationalDashboardStats = {
-    totalCities: cities.length,
+    totalCities: activeCitiesCount, // Jumlah kota aktif operasional
     activeAdmins,
     activeOfficers,
     activeDrivers,
+    totalPlannedVolume,
+    totalActualVolume,
     droughtReports: {
       total: droughtReportsList.length,
       menunggu: droughtReportsList.filter((r) => r.status === "menunggu").length,
@@ -231,6 +324,8 @@ export default async function SuperadminDashboardPage() {
         .length,
       proses: distributionsList.filter((d) => d.status === "proses").length,
       selesai: distributionsList.filter((d) => d.status === "selesai").length,
+      totalPlannedVolume,
+      totalActualVolume,
     },
   };
 
@@ -240,6 +335,7 @@ export default async function SuperadminDashboardPage() {
       cities={cities}
       mapPoints={mapPoints}
       userName={user.full_name || user.email}
+      citySummaries={citySummaries}
     />
   );
 }

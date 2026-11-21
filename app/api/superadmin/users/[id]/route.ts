@@ -155,7 +155,7 @@ export async function PATCH(
     // Validasi keberadaan dan status aktif kota tujuan
     const { data: cityData, error: cityError } = await supabaseAdmin
       .from("cities")
-      .select("id, name, is_active")
+      .select("id, name, is_active, deleted_at")
       .eq("id", city_id)
       .maybeSingle();
 
@@ -166,10 +166,10 @@ export async function PATCH(
       );
     }
 
-    if (!cityData.is_active) {
+    if (!cityData.is_active || cityData.deleted_at !== null) {
       return NextResponse.json(
         {
-          error: `Kota ${cityData.name} saat ini berstatus nonaktif. Pemindahan Administrator hanya diizinkan ke kota yang berstatus aktif.`,
+          error: `Kota ${cityData.name} saat ini berstatus nonaktif atau sudah dihapus. Pemindahan Administrator hanya diizinkan ke kota yang berstatus aktif.`,
         },
         { status: 400 }
       );

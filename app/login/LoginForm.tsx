@@ -92,17 +92,17 @@ export function LoginForm() {
 
       const { data: cityData } = await supabase
         .from("cities")
-        .select("name, is_active")
+        .select("name, is_active, deleted_at")
         .eq("id", profile.city_id)
         .maybeSingle();
 
-      if (!cityData || !cityData.is_active) {
+      if (!cityData || !cityData.is_active || cityData.deleted_at !== null) {
         await supabase.auth.signOut();
         setFormState({
           status: "error",
           message: `Wilayah operasional ${
             cityData?.name ?? "akun"
-          } saat ini berstatus nonaktif. Akses akun ditangguhkan.`,
+          } saat ini berstatus nonaktif atau telah dihapus. Akses akun ditangguhkan.`,
         });
         return;
       }

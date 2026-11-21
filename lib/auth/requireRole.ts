@@ -187,12 +187,12 @@ export async function requireRole(
 
     const { data: cityData, error: cityError } = await supabaseAdmin
       .from("cities")
-      .select("id, name, is_active")
+      .select("id, name, is_active, deleted_at")
       .eq("id", cityId)
       .maybeSingle();
 
-    if (cityError || !cityData || !cityData.is_active) {
-      // Wilayah kota nonaktif atau tidak ditemukan: tolak akses server dan redirect ke login
+    if (cityError || !cityData || !cityData.is_active || cityData.deleted_at !== null) {
+      // Wilayah kota nonaktif, terhapus (soft delete), atau tidak ditemukan: tolak akses server dan redirect ke login
       redirect("/login");
     }
 

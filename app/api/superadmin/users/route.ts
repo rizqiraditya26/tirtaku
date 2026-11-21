@@ -19,10 +19,11 @@ export async function GET() {
 
   const supabaseAdmin = createAdminClient();
 
-  // 1. Ambil seluruh data kota untuk pemetaan nama kota
+  // 1. Ambil seluruh data kota untuk pemetaan nama kota (aktif di atas)
   const { data: citiesData } = await supabaseAdmin
     .from("cities")
-    .select("id, name, province, is_active")
+    .select("id, name, province, is_active, deleted_at")
+    .order("is_active", { ascending: false })
     .order("name", { ascending: true });
 
   const cities: City[] = citiesData ?? [];
@@ -171,10 +172,10 @@ export async function POST(request: Request) {
 
   const supabaseAdmin = createAdminClient();
 
-  // Pastikan city_id valid dan berstatus aktif di tabel cities
+  // Pastikan city_id valid, berstatus aktif, dan belum terhapus di tabel cities
   const { data: cityData, error: cityCheckError } = await supabaseAdmin
     .from("cities")
-    .select("id, name, is_active")
+    .select("id, name, is_active, deleted_at")
     .eq("id", city_id)
     .maybeSingle();
 
@@ -185,10 +186,10 @@ export async function POST(request: Request) {
     );
   }
 
-  if (!cityData.is_active) {
+  if (!cityData.is_active || cityData.deleted_at !== null) {
     return NextResponse.json(
       {
-        error: `Kota ${cityData.name} saat ini berstatus nonaktif. Pembuatan akun Administrator hanya diizinkan untuk kota yang berstatus aktif.`,
+        error: `Kota ${cityData.name} saat ini berstatus nonaktif atau terhapus. Pembuatan akun Administrator hanya diizinkan untuk kota yang berstatus aktif.`,
       },
       { status: 400 }
     );

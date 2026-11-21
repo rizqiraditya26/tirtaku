@@ -17,9 +17,22 @@ export interface City {
   name: string;
   province?: string | null;
   is_active: boolean;
+  deleted_at?: string | null;
   latitude?: number | null;
   longitude?: number | null;
   created_at?: string;
+  updated_at?: string;
+}
+
+export interface CityListItem extends City {
+  adminCount: number;
+  officerCount: number;
+  driverCount: number;
+  waterSourceCount: number;
+  droughtReportCount: number;
+  fleetCount: number;
+  activeDistributionsCount: number;
+  totalDistributionsCount: number;
 }
 
 export interface UserListItem {
@@ -160,7 +173,29 @@ export interface NationalDashboardStats {
     dijadwalkan: number;
     proses: number;
     selesai: number;
+    totalPlannedVolume?: number;
+    totalActualVolume?: number;
   };
+  totalPlannedVolume?: number;
+  totalActualVolume?: number;
+}
+
+export interface CityOperationalSummary {
+  id: string;
+  name: string;
+  province: string | null | undefined;
+  is_active: boolean;
+  deleted_at?: string | null;
+  activeAdmins: number;
+  activeOfficers: number;
+  activeDrivers: number;
+  waterSourcesCount: number;
+  droughtReportsCount: number;
+  fleetsCount: number;
+  activeDistributionsCount: number;
+  completedDistributionsCount: number;
+  totalPlannedVolume: number;
+  totalActualVolume: number;
 }
 
 export type MapPointType = "water_source" | "drought_report" | "distribution";

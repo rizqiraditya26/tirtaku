@@ -53,6 +53,15 @@ export function UsersManagement() {
     message: string;
   } | null>(null);
 
+  // Auto-dismiss notifikasi setelah 6 detik
+  useEffect(() => {
+    if (!alert) return;
+    const timer = setTimeout(() => {
+      setAlert(null);
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, [alert]);
+
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState<"all" | UserRole>("all");
@@ -370,30 +379,43 @@ export function UsersManagement() {
 
   return (
     <div className="space-y-6">
-      {/* Alert Banner */}
+      {/* Toast Notification (Floating Top-Right, Auto-dismiss 6 Detik) */}
       {alert && (
-        <div
-          className={`flex items-center justify-between p-4 rounded-xl border text-sm ${
-            alert.type === "success"
-              ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-              : "bg-rose-50 border-rose-200 text-rose-800"
-          }`}
-        >
-          <div className="flex items-center gap-2.5">
-            {alert.type === "success" ? (
-              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-            ) : (
-              <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />
-            )}
-            <span className="font-medium">{alert.message}</span>
-          </div>
-          <button
-            onClick={() => setAlert(null)}
-            className="p-1 text-gray-400 hover:text-gray-700 rounded-md"
-            aria-label="Tutup notifikasi"
+        <div className="fixed top-5 right-5 z-50 max-w-md w-[calc(100%-2.5rem)] sm:w-auto animate-in fade-in slide-in-from-top-4 duration-300 pointer-events-auto">
+          <div
+            className={`flex items-start justify-between gap-3 p-4 rounded-2xl border shadow-xl backdrop-blur-md text-xs transition-all ${
+              alert.type === "success"
+                ? "bg-emerald-50/95 border-emerald-200 text-emerald-900 shadow-emerald-950/10"
+                : "bg-rose-50/95 border-rose-200 text-rose-900 shadow-rose-950/10"
+            }`}
           >
-            <X className="w-4 h-4" />
-          </button>
+            <div className="flex items-start gap-2.5">
+              {alert.type === "success" ? (
+                <div className="w-5 h-5 rounded-full bg-emerald-100 flex items-center justify-center shrink-0 mt-0.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                </div>
+              ) : (
+                <div className="w-5 h-5 rounded-full bg-rose-100 flex items-center justify-center shrink-0 mt-0.5">
+                  <AlertCircle className="w-3.5 h-3.5 text-rose-600" />
+                </div>
+              )}
+              <div className="pr-1">
+                <p className="font-bold text-xs">
+                  {alert.type === "success" ? "Berhasil" : "Gagal"}
+                </p>
+                <p className="text-[11px] leading-relaxed mt-0.5 opacity-90">
+                  {alert.message}
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={() => setAlert(null)}
+              className="text-slate-400 hover:text-slate-700 p-1 rounded-lg hover:bg-black/5 transition-colors shrink-0"
+              aria-label="Tutup notifikasi"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       )}
 

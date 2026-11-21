@@ -171,25 +171,35 @@ Jangan membuat card untuk pembacaan sensor, notifikasi belum dibaca, permintaan,
 ### 5.2 Dashboard nasional — `/superadmin/dashboard`
 
 - Header “Dashboard Nasional”.
-- Filter kota opsional.
-- KPI: jumlah kota aktif, jumlah profil aktif per role, jumlah sumber air per status, laporan per severity/status, armada per status, distribusi per status.
-- Grafik sederhana: distribusi berdasarkan `scheduled_date` atau `created_at`; laporan berdasarkan `created_at`.
+- Filter kota opsional (hanya menampilkan kota aktif dan belum terhapus untuk filter data aktif; data historis tetap menampilkan nama kota).
+- KPI: jumlah kota aktif (`is_active = true AND deleted_at IS NULL`), jumlah profil aktif per role, jumlah sumber air per status, laporan per severity/status, armada per status, distribusi per status, volume rencana dan aktual tersalurkan.
+- Peta sebaran titik operasional (OpenStreetMap & Leaflet).
 - Tabel ringkas kota dengan status aktif/nonaktif dan ringkasan distribusi.
 - Jangan mengklaim analitik risiko/prediksi.
 
 ### 5.3 Kota — `/superadmin/cities`
 
-Tabel: nama kota, provinsi, status aktif, jumlah data operasional (opsional dari agregasi), terakhir diperbarui.  
-Form: nama, provinsi, latitude opsional, longitude opsional, status.  
-Tidak ada delete. Jika kota memiliki distribusi aktif, backend akan menolak penonaktifan; tampilkan pesan jelas.
+Tabel: nama kota, provinsi, status wilayah (badge Aktif/Nonaktif/Terhapus), koordinat geografis, jumlah data operasional (agregasi admin, tim, sumber air, armada, kekeringan, distribusi), terakhir diperbarui. Urutan default: status aktif di atas (`is_active DESC`), lalu nama kota A-Z (`name ASC`).  
+Tab filter:
+- **Aktif**: Menampilkan kota dengan `is_active = true AND deleted_at IS NULL`.
+- **Nonaktif**: Menampilkan kota dengan `is_active = false AND deleted_at IS NULL`.
+- **Terhapus**: Menampilkan kota yang telah di-soft delete (`is_active = false AND deleted_at IS NOT NULL`).
+Badge jumlah item tampil pada setiap tab.  
+Form: nama (wajib), provinsi (wajib), latitude opsional, longitude opsional, status.  
+Aksi:
+- **Edit**: Mengubah nama, provinsi, koordinat, dan status. Hanya berlaku untuk kota Aktif atau Nonaktif. Kota Terhapus tidak dapat diedit sebelum dipulihkan.
+- **Aktifkan/Nonaktifkan**: Toggle switch status aktif kota. Menonaktifkan kota ditolak jika kota masih memiliki distribusi aktif berstatus `dijadwalkan` atau `proses`.
+- **Hapus (Soft Delete)**: Menandai kota sebagai terhapus (`is_active = false`, `deleted_at = now()`). Tidak ada penghapusan fisik (`DELETE`). Memunculkan dialog konfirmasi dengan nama kota secara eksplisit. Soft delete ditolak oleh database jika kota masih memiliki distribusi aktif.
+- **Pulihkan (*Restore*)**: Mengembalikan kota terhapus menjadi `deleted_at = NULL` dan `is_active = false` (masuk ke kategori Nonaktif; Superadmin harus mengaktifkannya kembali secara terpisah).
+Integritas data historis: Profil pengguna, sumber air, laporan kekeringan, armada, dan distribusi pada kota terhapus tetap tersimpan utuh dan tidak terhapus.
 
 ### 5.4 Pengguna — `/superadmin/users` dan `/users`
 
 Tabel: nama, nomor telepon, role, kota, status akun, tanggal dibuat.  
 Urutan default baris: diurutkan secara default berdasarkan hierarki role: **Admin &rarr; Officer &rarr; Driver** (urutan sekunder: tanggal dibuat `created_at` terbaru).  
 Filter: nama, role, status, kota (superadmin); admin hanya data sesuai kota dan profil yang boleh dibaca. Superadmin dapat menjangkau seluruh akun operasional lintas kota.  
-Form tambah: nama, email, nomor telepon, role, kota (superadmin memilih kota; admin tidak memilih kota). Password awal ditetapkan melalui alur Auth yang aman; jangan menyimpan password di tabel `profiles`.  
-Aksi: edit nama/telepon, aktif/nonaktif. Role dan kota tidak dapat diedit oleh admin. Superadmin dapat mengelola profil non-superadmin sesuai trigger. Tidak ada tombol hapus.
+Form tambah: nama, email, nomor telepon, role, kota (superadmin memilih kota; admin tidak memilih kota). Dropdown pilihan kota hanya menampilkan kota aktif dan belum terhapus (`is_active = true AND deleted_at IS NULL`). Password awal ditetapkan melalui alur Auth yang aman; jangan menyimpan password di tabel `profiles`.  
+Aksi: edit nama/telepon, aktif/nonaktif. Role dan kota tidak dapat diedit oleh admin. Superadmin dapat mengelola profil non-superadmin sesuai trigger. Tidak ada tombol hapus. Akun pengguna lama tetap terikat ke `city_id` yang tersimpan, namun jika kota nonaktif atau terhapus, hak akses operasional akun diblokir oleh helper function `is_active_user()`.
 
 ### 5.5 Dashboard kota — `/dashboard`
 

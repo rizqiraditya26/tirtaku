@@ -133,7 +133,6 @@ export function AppShell({ user, children }: AppShellProps) {
               href: "/superadmin/cities",
               icon: Building2,
               description: "Kelola status kota operasional",
-              badge: "Tahap 3",
             },
             {
               label: "Manajemen Pengguna",

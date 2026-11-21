@@ -118,12 +118,12 @@ export async function verifyAdminApi(): Promise<AdminApiAuthResult> {
     };
   }
 
-  // 6. Validasi status operasional kota di tabel cities (cities.is_active = true)
+  // 6. Validasi status operasional kota di tabel cities (cities.is_active = true AND cities.deleted_at IS NULL)
   // supabaseAdmin dibuat di sini, setelah seluruh validasi awal selesai.
   const supabaseAdmin = createAdminClient();
   const { data: cityData, error: cityError } = await supabaseAdmin
     .from("cities")
-    .select("id, name, is_active")
+    .select("id, name, is_active, deleted_at")
     .eq("id", cityId)
     .maybeSingle();
 
@@ -138,11 +138,11 @@ export async function verifyAdminApi(): Promise<AdminApiAuthResult> {
     };
   }
 
-  if (!cityData.is_active) {
+  if (!cityData.is_active || cityData.deleted_at !== null) {
     return {
       authorized: false,
       errorResponse: {
-        message: `Wilayah operasional ${cityData.name} saat ini berstatus nonaktif. Akses akun Administrator ditangguhkan.`,
+        message: `Wilayah operasional ${cityData.name} saat ini berstatus nonaktif atau telah dihapus. Akses akun Administrator ditangguhkan.`,
         status: 403,
       },
     };
