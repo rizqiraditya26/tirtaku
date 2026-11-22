@@ -293,6 +293,8 @@ Setiap tahap adalah unit kerja tersendiri. Jangan lanjut ke tahap berikutnya seb
 - [x] Superadmin disembunyikan dari Admin: Admin tidak mengetahui adanya role di atas Admin (role Superadmin sepenuhnya tidak terlihat oleh Admin).
 - [x] Informasi teknis internal disembunyikan dari Admin: `User ID (Auth)` dan `Creator ID / Admin ID` hanya dapat dilihat oleh Superadmin pada modal detail pengguna.
 - [x] Tombol refresh manual dihapus; implementasi **auto-refresh** data otomatis saat halaman dimuat (*initial mount*), setelah penambahan pengguna, pengubahan data profil, serta saat pengaktifan/penonaktifan akun.
+- [x] Tampilkan kolom "LOGIN TERAKHIR" pada tabel daftar pengguna (menggantikan kolom Terdaftar/Dibuat) dan informasi "Login Terakhir" pada modal detail pengguna dengan memanfaatkan data `last_sign_in_at` dari Supabase Auth tanpa memerlukan migrasi skema tabel database.
+- [x] Pertahankan status aktif (*active highlight*) menu sidebar "Manajemen Pengguna" saat pengguna sedang membuka sub-halaman formulir tambah pengguna baru (`/new`) maupun ubah pengguna (`/[id]/edit`).
 - [x] Admin dapat mengubah nama, telepon, dan status aktif officer/driver di kota sendiri; tidak dapat mengubah role/kota.
 - [x] Superadmin dapat mengelola akun operasional lintas kota sesuai aturan trigger; dapat memutasikan kota penugasan pengguna ke kota berstatus aktif dan belum dihapus (`is_active = true AND deleted_at IS NULL`); tidak dapat menonaktifkan superadmin.
 - [x] Gunakan nonaktifkan akun; jangan sediakan delete akun.

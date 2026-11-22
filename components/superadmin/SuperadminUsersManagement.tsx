@@ -241,6 +241,22 @@ export function SuperadminUsersManagement() {
     }
   }
 
+  function formatLastSignIn(isoString?: string | null) {
+    if (!isoString) return "Belum pernah login";
+    try {
+      const d = new Date(isoString);
+      return new Intl.DateTimeFormat("id-ID", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      }).format(d);
+    } catch {
+      return isoString;
+    }
+  }
+
   // Helper render role badge
   function renderRoleBadge(role: UserRole) {
     switch (role) {
@@ -515,7 +531,7 @@ export function SuperadminUsersManagement() {
                   <th className="py-3 px-4">Wilayah Operasional</th>
                   <th className="py-3 px-4 hidden sm:table-cell">Nomor Telepon</th>
                   <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4 hidden md:table-cell">Dibuat</th>
+                  <th className="py-3 px-4 hidden md:table-cell">LOGIN TERAKHIR</th>
                   <th className="py-3 px-4 sm:px-6 text-right">Aksi</th>
                 </tr>
               </thead>
@@ -592,9 +608,13 @@ export function SuperadminUsersManagement() {
                       )}
                     </td>
 
-                    {/* Tanggal */}
+                    {/* Login Terakhir */}
                     <td className="py-3.5 px-4 hidden md:table-cell text-xs text-gray-500">
-                      {formatDate(user.created_at)}
+                      {user.last_sign_in_at ? (
+                        formatLastSignIn(user.last_sign_in_at)
+                      ) : (
+                        <span className="text-gray-400 italic">Belum pernah login</span>
+                      )}
                     </td>
 
                     {/* Aksi */}
@@ -718,6 +738,16 @@ export function SuperadminUsersManagement() {
                   <span className="text-gray-500">Tanggal Terdaftar:</span>
                   <span className="font-semibold text-gray-900">
                     {formatDate(detailUser.created_at)}
+                  </span>
+                </div>
+                <div className="flex justify-between py-1.5 border-b border-slate-100">
+                  <span className="text-gray-500">Login Terakhir:</span>
+                  <span
+                    className={`font-semibold ${
+                      detailUser.last_sign_in_at ? "text-gray-900" : "text-gray-400 italic"
+                    }`}
+                  >
+                    {formatLastSignIn(detailUser.last_sign_in_at)}
                   </span>
                 </div>
                 <div className="flex flex-col gap-1 py-1.5 border-b border-slate-100">

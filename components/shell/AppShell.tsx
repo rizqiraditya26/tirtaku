@@ -564,7 +564,15 @@ export function AppShell({ user, children }: AppShellProps) {
             <nav className="space-y-1">
               {group.items.map((item) => {
                 const Icon = item.icon;
-                const active = pathname === item.href;
+                const isRootDashboard =
+                  item.href === "/superadmin" ||
+                  item.href === "/admin" ||
+                  item.href === "/officer" ||
+                  item.href === "/driver";
+
+                const active = isRootDashboard
+                  ? pathname === item.href
+                  : pathname === item.href || pathname.startsWith(item.href + "/");
                 return (
                   <Link
                     key={item.href}

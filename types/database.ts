@@ -47,6 +47,7 @@ export interface UserListItem {
   created_by?: string | null;
   created_at: string;
   updated_at?: string;
+  last_sign_in_at?: string | null;
 }
 
 export const ROLE_REDIRECT: Record<UserRole, string> = {

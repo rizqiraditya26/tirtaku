@@ -88,6 +88,7 @@ export async function GET(
       ...targetProfile,
       email: authUserData?.user?.email || "-",
       city_name: cityName,
+      last_sign_in_at: authUserData?.user?.last_sign_in_at ?? null,
     },
     currentAdminId: auth.adminUser.id,
   });

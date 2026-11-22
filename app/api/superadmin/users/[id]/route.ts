@@ -67,6 +67,7 @@ export async function GET(
     user: {
       ...targetProfile,
       email: authUserData?.user?.email || "-",
+      last_sign_in_at: authUserData?.user?.last_sign_in_at ?? null,
     },
     cities,
   });

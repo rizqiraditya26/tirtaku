@@ -61,15 +61,17 @@ export async function GET() {
   // Filter pengaman ganda di layer aplikasi: pastikan tidak ada role superadmin
   const profiles = (rawProfiles ?? []).filter((p) => p.role !== "superadmin");
 
-  // 3. Ambil email dari Supabase Auth Admin
+  // 3. Ambil email dan waktu login terakhir dari Supabase Auth Admin
   const { data: authUsersData } = await supabaseAdmin.auth.admin.listUsers({
     perPage: 1000,
   });
 
   const emailMap = new Map<string, string>();
+  const lastSignInMap = new Map<string, string | null>();
   if (authUsersData?.users) {
     for (const u of authUsersData.users) {
       emailMap.set(u.id, u.email ?? "");
+      lastSignInMap.set(u.id, u.last_sign_in_at ?? null);
     }
   }
 
@@ -86,6 +88,7 @@ export async function GET() {
     created_by: p.created_by,
     created_at: p.created_at,
     updated_at: p.updated_at,
+    last_sign_in_at: lastSignInMap.get(p.id) ?? null,
   }));
 
   // 5. Urutkan pengguna secara default berdasarkan hierarki role: Admin -> Officer -> Driver

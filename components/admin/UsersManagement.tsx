@@ -256,6 +256,23 @@ export function UsersManagement() {
     }
   }
 
+  // Format tanggal & waktu login terakhir
+  function formatLastSignIn(isoString?: string | null) {
+    if (!isoString) return "Belum pernah login";
+    try {
+      const d = new Date(isoString);
+      return new Intl.DateTimeFormat("id-ID", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      }).format(d);
+    } catch {
+      return isoString;
+    }
+  }
+
   return (
     <div className="space-y-6">
       {/* Toast Notification (Floating Top-Right, Auto-dismiss 6 Detik) */}
@@ -480,7 +497,7 @@ export function UsersManagement() {
                 <th className="py-3.5 px-4 hidden sm:table-cell">Kontak</th>
                 <th className="py-3.5 px-4">Role</th>
                 <th className="py-3.5 px-4">Status</th>
-                <th className="py-3.5 px-4 hidden md:table-cell">Terdaftar</th>
+                <th className="py-3.5 px-4 hidden md:table-cell">LOGIN TERAKHIR</th>
                 <th className="py-3.5 px-4 sm:px-6 text-right">Aksi</th>
               </tr>
             </thead>
@@ -596,9 +613,13 @@ export function UsersManagement() {
                         )}
                       </td>
 
-                      {/* Tanggal Dibuat */}
+                      {/* Login Terakhir */}
                       <td className="py-3.5 px-4 hidden md:table-cell text-xs text-gray-500">
-                        {formatDate(user.created_at)}
+                        {user.last_sign_in_at ? (
+                          formatLastSignIn(user.last_sign_in_at)
+                        ) : (
+                          <span className="text-gray-400 italic">Belum pernah login</span>
+                        )}
                       </td>
 
                       {/* Aksi */}
@@ -751,10 +772,21 @@ export function UsersManagement() {
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between py-1.5">
+                <div className="flex items-center justify-between py-1.5 border-b border-slate-50">
                   <span className="text-gray-500">Tanggal Didaftarkan:</span>
                   <span className="font-medium text-gray-800">
                     {formatDate(detailUser.created_at)}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between py-1.5">
+                  <span className="text-gray-500">Login Terakhir:</span>
+                  <span
+                    className={`font-medium ${
+                      detailUser.last_sign_in_at ? "text-gray-800" : "text-gray-400 italic"
+                    }`}
+                  >
+                    {formatLastSignIn(detailUser.last_sign_in_at)}
                   </span>
                 </div>
               </div>

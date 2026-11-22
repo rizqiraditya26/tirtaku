@@ -79,6 +79,8 @@ Warna dapat disesuaikan dalam implementasi dengan tetap mempertahankan kontras W
 
 Tautan ke halaman **Profil Pengguna** (`/profile`) dan aksi **Keluar** (*Logout*) diakses secara terpusat melalui **dropdown avatar profil di bilah atas (*headbar*)**, sehingga tidak dimasukkan ke dalam daftar menu vertikal sidebar.
 
+Indikator Aktif Sidebar: Untuk item navigasi tingkat atas di sidebar (seperti `/admin/users` atau `/superadmin/users`), status aktif menu (*active highlight*) tetap dipertahankan saat pengguna berpindah ke sub-halaman terkait (misalnya `/users/new` dan `/users/[id]/edit`). Sementara itu, root dashboard (`/admin`, `/superadmin`) menggunakan pencocokan persis (*exact match*) agar tidak terus menyala di sub-halaman lain.
+
 **Superadmin (Sidebar):**
 - Dashboard Nasional (`/superadmin`)
 - Kota (`/superadmin/cities`)
@@ -195,7 +197,7 @@ Integritas data historis: Profil pengguna, sumber air, laporan kekeringan, armad
 
 ### 5.4 Pengguna — `/superadmin/users` dan `/admin/users`
 
-Tabel: nama pengguna & email, nomor telepon, role sistem, wilayah kota (pada Superadmin), status akun, tanggal terdaftar, aksi.  
+Tabel: nama pengguna & email, nomor telepon, role sistem, wilayah kota (pada Superadmin), status akun, login terakhir (kolom "LOGIN TERAKHIR", diambil langsung dari `last_sign_in_at` Supabase Auth; menampilkan tanggal & jam login atau status "Belum pernah login" tanpa perubahan skema database), aksi.  
 Urutan default baris:
 - **Admin**: Akun Administrator yang sedang login selalu diprioritaskan berada di baris paling atas (`currentAdminId` urutan pertama), disusul hierarki role (**Admin &rarr; Officer &rarr; Driver**), dan urutan sekunder tanggal dibuat `created_at DESC`.
 - **Superadmin**: Diurutkan berdasarkan hierarki role (**Admin &rarr; Officer &rarr; Driver**) dan urutan sekunder `created_at DESC`.
