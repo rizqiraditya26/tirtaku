@@ -156,7 +156,6 @@ export function AppShell({ user, children }: AppShellProps) {
               href: "/superadmin/reports",
               icon: AlertTriangle,
               description: "Laporan masyarakat & WA",
-              badge: "Tahap 5",
             },
             {
               label: "Armada Tangki",
@@ -229,7 +228,6 @@ export function AppShell({ user, children }: AppShellProps) {
               href: "/admin/reports",
               icon: AlertTriangle,
               description: "Laporan warga & WhatsApp",
-              badge: "Tahap 5",
             },
             {
               label: "Armada Tangki",
@@ -291,7 +289,6 @@ export function AppShell({ user, children }: AppShellProps) {
               href: "/officer/reports",
               icon: AlertTriangle,
               description: "Verifikasi laporan",
-              badge: "Tahap 5",
             },
             {
               label: "Armada Tangki",
@@ -353,8 +350,15 @@ export function AppShell({ user, children }: AppShellProps) {
     if (pathname === "/admin") return "Dashboard Kota";
     if (pathname === "/admin/users/new") return "Tambah Pengguna";
     if (pathname.includes("/admin/users/") && pathname.endsWith("/edit")) return "Edit Pengguna";
-    if (pathname.startsWith("/admin/users")) return "Manajemen Pengguna";
-    if (pathname === "/officer") return "Dashboard Petugas";
+    if (pathname.includes("/reports/new")) return "Catat Laporan Baru";
+    if (pathname.includes("/reports/") && pathname.endsWith("/edit")) return "Edit Laporan";
+    if (pathname.includes("/reports/")) return "Detail Laporan Kekeringan";
+    if (pathname.includes("/reports")) return "Laporan Kekeringan";
+    if (pathname.includes("/water-sources/new")) return "Tambah Sumber Air";
+    if (pathname.includes("/water-sources/") && pathname.endsWith("/edit")) return "Edit Sumber Air";
+    if (pathname.includes("/water-sources/") && pathname.includes("/measurements/new")) return "Catat Pengukuran";
+    if (pathname.includes("/water-sources/")) return "Detail Sumber Air";
+    if (pathname.includes("/water-sources")) return "Sumber Air";
     if (pathname === "/driver") return "Tugas Distribusi";
     return "TIRTAKu";
   };

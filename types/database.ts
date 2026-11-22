@@ -445,11 +445,96 @@ export interface DroughtReport {
   severity: DroughtReportSeverity;
   status: DroughtReportStatus;
   description?: string | null;
-  latitude: number;
-  longitude: number;
+  latitude: number | null;
+  longitude: number | null;
   address?: string | null;
   created_at?: string;
+  updated_at?: string;
 }
+
+export const DROUGHT_REPORT_SEVERITIES: {
+  value: DroughtReportSeverity;
+  label: string;
+  description: string;
+  badgeClass: string;
+  bgLightClass: string;
+  textClass: string;
+}[] = [
+  {
+    value: "rendah",
+    label: "Rendah",
+    description: "Kekurangan air ringan, warga masih memiliki cadangan terbatas.",
+    badgeClass: "bg-blue-50 text-blue-700 border-blue-200",
+    bgLightClass: "bg-blue-500",
+    textClass: "text-blue-700",
+  },
+  {
+    value: "sedang",
+    label: "Sedang",
+    description: "Kekurangan air mulai berdampak, membutuhkan suplai air bersih berkala.",
+    badgeClass: "bg-amber-50 text-amber-700 border-amber-200",
+    bgLightClass: "bg-amber-500",
+    textClass: "text-amber-700",
+  },
+  {
+    value: "tinggi",
+    label: "Tinggi",
+    description: "Kekeringan parah, cadangan air warga habis, membutuhkan distribusi mendesak.",
+    badgeClass: "bg-orange-50 text-orange-700 border-orange-200",
+    bgLightClass: "bg-orange-500",
+    textClass: "text-orange-700",
+  },
+  {
+    value: "darurat",
+    label: "Darurat",
+    description: "Krisis air kritis mengancam sanitasi dan konsumsi dasar warga.",
+    badgeClass: "bg-rose-50 text-rose-700 border-rose-200",
+    bgLightClass: "bg-rose-500",
+    textClass: "text-rose-700",
+  },
+];
+
+export const DROUGHT_REPORT_STATUSES: {
+  value: DroughtReportStatus;
+  label: string;
+  description: string;
+  badgeClass: string;
+  bgLightClass: string;
+  textClass: string;
+}[] = [
+  {
+    value: "menunggu",
+    label: "Menunggu",
+    description: "Laporan aduan baru tercatat dan belum diverifikasi lapangan.",
+    badgeClass: "bg-slate-100 text-slate-700 border-slate-200",
+    bgLightClass: "bg-slate-500",
+    textClass: "text-slate-700",
+  },
+  {
+    value: "diverifikasi",
+    label: "Diverifikasi",
+    description: "Laporan telah diverifikasi kebenarannya oleh petugas lapangan.",
+    badgeClass: "bg-blue-50 text-blue-700 border-blue-200",
+    bgLightClass: "bg-blue-500",
+    textClass: "text-blue-700",
+  },
+  {
+    value: "ditangani",
+    label: "Ditangani",
+    description: "Laporan sedang ditindaklanjuti dalam penugasan distribusi air.",
+    badgeClass: "bg-amber-50 text-amber-700 border-amber-200",
+    bgLightClass: "bg-amber-500",
+    textClass: "text-amber-700",
+  },
+  {
+    value: "selesai",
+    label: "Selesai",
+    description: "Kebutuhan air warga telah terpenuhi melalui distribusi bantuan air.",
+    badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    bgLightClass: "bg-emerald-500",
+    textClass: "text-emerald-700",
+  },
+];
 
 export type FleetStatus = "tersedia" | "bertugas" | "pemeliharaan";
 

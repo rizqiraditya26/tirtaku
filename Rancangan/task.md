@@ -426,14 +426,14 @@ Hak di atas harus divalidasi pada server dan RLS. Jangan mengandalkan penyembuny
 
 ### Tahap 6 — Modul laporan kekeringan / input WhatsApp manual
 
-- [ ] Form internal mencatat pesan yang diterima petugas melalui WhatsApp.
-- [ ] Field yang disimpan hanya: `reporter_name`, `reporter_phone`, `severity`, `status`, `description`, `address`, `latitude`, `longitude`; `city_id` dari server.
-- [ ] Jangan menampilkan input kategori/channel/priority/region/attachment sebagai field tersimpan karena belum ada di schema.
-- [ ] Buat daftar, filter status/severity, detail, edit.
-- [ ] Admin/officer dapat insert/update; delete hanya admin/superadmin. Konfirmasi sebelum menghapus; `distributions.report_id` akan menjadi `NULL`.
-- [ ] Label UI harus menyatakan “dicatat manual dari WhatsApp”, bukan “diterima otomatis”.
+- [x] Form internal mencatat pesan yang diterima petugas melalui WhatsApp.
+- [x] Field yang disimpan hanya: `reporter_name`, `reporter_phone`, `severity`, `status`, `description`, `address`, `latitude`, `longitude`; `city_id` dari server.
+- [x] Jangan menampilkan input kategori/channel/priority/region/attachment sebagai field tersimpan karena belum ada di schema.
+- [x] Buat daftar, filter status/severity, detail, edit.
+- [x] Admin/officer dapat insert/update; delete hanya admin/superadmin. Konfirmasi sebelum menghapus; `distributions.report_id` akan menjadi `NULL`.
+- [x] Label UI harus menyatakan “dicatat manual dari WhatsApp”, bukan “diterima otomatis”.
 
-**Kriteria selesai:** laporan manual tersimpan sesuai kolom aktual, dan keterkaitan laporan ke distribusi berjalan.
+**Kriteria selesai:** laporan manual tersimpan sesuai kolom aktual, dan keterkaitan laporan ke distribusi berjalan. (Selesai diimplementasikan)
 
 ### Tahap 7 — Modul armada dan pemilihan driver
 
