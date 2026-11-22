@@ -339,12 +339,15 @@ Setiap tahap adalah unit kerja tersendiri. Jangan lanjut ke tahap berikutnya seb
 
 ### Tahap 4 — Manajemen pengguna
 
-- [x] Superadmin dapat membuat akun `admin`, `officer`, `driver` untuk kota yang dipilih melalui halaman `/superadmin/users/new`.
-- [x] Admin hanya dapat membuat `officer`/`driver` melalui halaman `/admin/users/new`; server menetapkan `city_id` dari profil admin dan mengunci pilihan kota.
-- [x] Fitur Tambah Pengguna dan Edit Pengguna diimplementasikan pada **halaman khusus baru (dedicated page)** tanpa menggunakan modal:
-  - Admin: `/admin/users/new` (tambah pengguna) dan `/admin/users/[id]/edit` (edit pengguna).
-  - Superadmin: `/superadmin/users/new` (tambah pengguna nasional) dan `/superadmin/users/[id]/edit` (edit pengguna operasional & mutasi).
-  - Modal hanya digunakan untuk ringkasan detail akun dan konfirmasi status aktif/nonaktif.
+- [x] Superadmin dapat membuat akun `admin`, `officer`, `driver` untuk kota yang dipilih melalui modal formulir `/superadmin/users`.
+- [x] Admin hanya dapat membuat `officer`/`driver` melalui modal formulir `/admin/users`; server menetapkan `city_id` dari profil admin dan mengunci pilihan kota.
+- [x] Penambahan kolom `organization_unit` pada tabel `profiles` via migrasi baru `20261122_add_organization_unit_to_profiles.sql` untuk menyimpan unit armada (driver) atau instansi/dinas (admin/officer).
+- [x] Pengembalian antarmuka Tambah Pengguna dan Edit Pengguna menjadi **Modal Dialog** (bukan halaman terpisah `/new` dan `/[id]/edit`) pada `/admin/users` dan `/superadmin/users`.
+- [x] Input dinamis Unit / Instansi pada modal tambah & edit pengguna:
+  - Driver: input "Unit Armada / Penugasan" (misal: "Truk Tangki 01", "Unit Reaksi Cepat").
+  - Admin & Officer: input "Nama Instansi / Dinas" (misal: "BPBD Kota Semarang", "Dinas ESDM").
+  - Superadmin: input berubah dinamis sesuai role yang dipilih.
+- [x] Tampilkan kolom "Unit / Instansi" pada tabel daftar pengguna dan pada modal detail pengguna.
 - [x] Buat Auth user di server melalui Supabase Auth Admin API. Setelah itu buat baris `profiles` memakai service role di server.
 - [x] Isi `created_by` dari actor server yang tervalidasi; jangan menerima nilai `created_by` dari browser.
 - [x] Tangani kegagalan antarproses Auth dan insert profile. Jangan meninggalkan Auth user tanpa profil secara diam-diam; tampilkan error dan lakukan kompensasi aman yang tercatat bila memungkinkan.
@@ -358,13 +361,12 @@ Setiap tahap adalah unit kerja tersendiri. Jangan lanjut ke tahap berikutnya seb
 - [x] Informasi teknis internal disembunyikan dari Admin: `User ID (Auth)` dan `Creator ID / Admin ID` hanya dapat dilihat oleh Superadmin pada modal detail pengguna.
 - [x] Tombol refresh manual dihapus; implementasi **auto-refresh** data otomatis saat halaman dimuat (*initial mount*), setelah penambahan pengguna, pengubahan data profil, serta saat pengaktifan/penonaktifan akun.
 - [x] Tampilkan kolom "LOGIN TERAKHIR" pada tabel daftar pengguna (menggantikan kolom Terdaftar/Dibuat) dan informasi "Login Terakhir" pada modal detail pengguna dengan memanfaatkan data `last_sign_in_at` dari Supabase Auth tanpa memerlukan migrasi skema tabel database.
-- [x] Pertahankan status aktif (*active highlight*) menu sidebar "Manajemen Pengguna" saat pengguna sedang membuka sub-halaman formulir tambah pengguna baru (`/new`) maupun ubah pengguna (`/[id]/edit`).
-- [x] Admin dapat mengubah nama, telepon, dan status aktif officer/driver di kota sendiri; tidak dapat mengubah role/kota.
+- [x] Admin dapat mengubah nama, instansi/unit, telepon, dan status aktif officer/driver di kota sendiri; tidak dapat mengubah role/kota.
 - [x] Superadmin dapat mengelola akun operasional lintas kota sesuai aturan trigger; dapat memutasikan kota penugasan pengguna ke kota berstatus aktif dan belum dihapus (`is_active = true AND deleted_at IS NULL`); tidak dapat menonaktifkan superadmin.
 - [x] Gunakan nonaktifkan akun; jangan sediakan delete akun.
 - [x] Jangan membuat fitur menambah superadmin kedua.
 
-**Kriteria selesai:** user creation, scope, deactivation, profile edit, halaman baru /new dan /[id]/edit, penyembunyian hierarki superadmin dan ID teknis, auto-refresh, serta error handling teruji. Uji request dengan city_id/role palsu tidak boleh berhasil.
+**Kriteria selesai:** user creation via modal, scope, deactivation, profile edit via modal, kolom & input dinamis unit/instansi, penyembunyian hierarki superadmin dan ID teknis, auto-refresh, serta error handling teruji. Uji request dengan city_id/role palsu tidak boleh berhasil.
 
 ### Tahap 5 — Modul sumber air
 

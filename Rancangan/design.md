@@ -197,26 +197,40 @@ Integritas data historis: Profil pengguna, sumber air, laporan kekeringan, armad
 
 ### 5.4 Pengguna — `/superadmin/users` dan `/admin/users`
 
-Tabel: nama pengguna & email, nomor telepon, role sistem, wilayah kota (pada Superadmin), status akun, login terakhir (kolom "LOGIN TERAKHIR", diambil langsung dari `last_sign_in_at` Supabase Auth; menampilkan tanggal & jam login atau status "Belum pernah login" tanpa perubahan skema database), aksi.  
+Ringkasan Statistik (4 Card):
+- **Akun Terdaftar**: Jumlah total akun pengguna operasional.
+- **Akun Aktif**: Jumlah pengguna dengan status akun aktif.
+- **Akun Nonaktif**: Jumlah pengguna dengan status akun ditangguhkan/nonaktif.
+- **Jumlah Role**: Menampilkan "3 Role" operasional beserta rincian sebaran peran (`Admin`, `Petugas`, `Pengemudi`). Superadmin dikecualikan sepenuhnya dari seluruh perhitungan statistik ini.
+
+Tabel: nama pengguna & email, unit / instansi, nomor telepon, role sistem, wilayah kota (pada Superadmin), status akun, login terakhir (kolom "LOGIN TERAKHIR", diambil langsung dari `last_sign_in_at` Supabase Auth; berformat ramah pengguna: "Hari ini, [jam] WIB", "Kemarin, [jam] WIB", atau tanggal lengkap "[tgl] [bln] [thn], [jam] WIB", serta status "Belum pernah login" jika belum pernah masuk), aksi.  
 Urutan default baris:
 - **Admin**: Akun Administrator yang sedang login selalu diprioritaskan berada di baris paling atas (`currentAdminId` urutan pertama), disusul hierarki role (**Admin &rarr; Officer &rarr; Driver**), dan urutan sekunder tanggal dibuat `created_at DESC`.
 - **Superadmin**: Diurutkan berdasarkan hierarki role (**Admin &rarr; Officer &rarr; Driver**) dan urutan sekunder `created_at DESC`.
 
 Filter & Pencarian:
-- **Admin**: Pencarian nama/email, filter role (Semua/Admin/Petugas/Driver), status akun (Semua/Aktif/Nonaktif).
-- **Superadmin**: Pencarian nama/email, filter wilayah kota (Semua Kota/per kota aktif), filter role (Semua/Admin/Petugas/Driver), status akun (Semua/Aktif/Nonaktif).
+- **Admin**: Pencarian nama/email/instansi, filter role (Semua/Admin/Petugas/Driver), status akun (Semua/Aktif/Nonaktif).
+- **Superadmin**: Pencarian nama/email/instansi, filter wilayah kota (Semua Kota/per kota aktif), filter role (Semua/Admin/Petugas/Driver), status akun (Semua/Aktif/Nonaktif).
 
-Halaman Khusus Formulir (Non-Modal Form Architecture):
-- **Tambah Pengguna**: Fitur tambah akun dipindahkan ke halaman terpisah (bukan modal) untuk fokus pengisian data yang optimal:
-  - Admin: `/admin/users/new` — Hanya dapat mendaftarkan akun `officer` atau `driver`. Wilayah operasional otomatis terkunci pada kota Admin dengan badge status informatif.
-  - Superadmin: `/superadmin/users/new` — Dapat mendaftarkan akun `admin`, `officer`, atau `driver`. Dropdown wilayah penugasan hanya menampilkan kota yang aktif dan belum dihapus (`is_active = true AND deleted_at IS NULL`).
+Formulir Berbasis Modal (Modal Dialog Architecture):
+- **Tambah Pengguna (Modal)**: Dibuka langsung melalui tombol dialog "Tambah Pengguna" di halaman `/admin/users` dan `/superadmin/users` tanpa perlu berpindah halaman:
+  - Admin: Hanya dapat mendaftarkan akun `officer` atau `driver`. Wilayah operasional otomatis terkunci pada kota Admin dengan badge status informatif.
+  - Superadmin: Dapat mendaftarkan akun `admin`, `officer`, atau `driver`. Dropdown wilayah penugasan hanya menampilkan kota yang aktif dan belum dihapus (`is_active = true AND deleted_at IS NULL`).
   - Password awal ditetapkan melalui Supabase Auth Admin API di server (tidak pernah disimpan di tabel `profiles`).
-- **Edit Pengguna**: Fitur edit akun pengguna dipindahkan ke halaman terpisah (bukan modal):
-  - Admin: `/admin/users/[id]/edit` — Mengubah nama, email, dan nomor telepon akun lapangan atau profilnya sendiri. Role dan wilayah kota berstatus *read-only* (terkunci). Sesama Admin tidak dapat saling mengedit (tombol edit di tabel berstatus *disabled* dengan tooltip peringatan).
-  - Superadmin: `/superadmin/users/[id]/edit` — Mengubah nama, email, nomor telepon, role penugasan operasional, serta melakukan mutasi penugasan ke kota lain yang berstatus aktif dan belum dihapus (`is_active = true AND deleted_at IS NULL`).
+- **Edit Pengguna (Modal)**: Dibuka langsung melalui tombol aksi "Edit" pada baris tabel pengguna tanpa berpindah halaman:
+  - Admin: Mengubah nama, unit/instansi, email, dan nomor telepon akun lapangan atau profilnya sendiri. Role dan wilayah kota berstatus *read-only* (terkunci). Sesama Admin tidak dapat saling mengedit (tombol edit di tabel berstatus *disabled* dengan tooltip peringatan).
+  - Superadmin: Mengubah nama, unit/instansi, email, nomor telepon, role penugasan operasional, serta melakukan mutasi penugasan ke kota lain yang berstatus aktif dan belum dihapus (`is_active = true AND deleted_at IS NULL`).
+
+Input Dinamis Unit / Instansi (`organization_unit` pada tabel `profiles`):
+- Kolom baru `organization_unit TEXT NULL` pada tabel `profiles` untuk merepresentasikan unit penugasan atau lembaga asal pengguna:
+  - **Pengemudi (Driver)**: Label dinamis **"Unit Armada / Penugasan"** (placeholder: `misal: Truk Tangki 01 / Unit Reaksi Cepat`).
+  - **Petugas (Officer) & Administrator (Admin)**: Label dinamis **"Nama Instansi / Dinas"** (placeholder: `misal: BPBD Kota Semarang`, `Dinas ESDM`).
+  - **Superadmin**: Menyesuaikan secara reaktif saat memilih role pada formulir tambah/edit akun.
 
 Modal Tersedia:
-- **Modal Detail Pengguna**: Ringkasan data akun lengkap. Pada Superadmin, menampilkan detail audit teknis internal `User ID (Auth)` dan `Dibuat Oleh (Creator ID)`. Pada Admin, informasi ID teknis ini disembunyikan untuk menjaga privasi sistem.
+- **Modal Tambah Pengguna**: Formulir cepat pendaftaran akun operasional baru langsung di atas tabel data.
+- **Modal Edit Pengguna**: Formulir pembaruan data pengguna tanpa keluar dari konteks tabel.
+- **Modal Detail Pengguna**: Ringkasan data akun lengkap termasuk Unit / Instansi. Pada Superadmin, menampilkan detail audit teknis internal `User ID (Auth)` dan `Dibuat Oleh (Creator ID)`. Pada Admin, informasi ID teknis ini disembunyikan untuk menjaga privasi sistem.
 - **Modal Konfirmasi Status**: Konfirmasi pengaktifan atau penonaktifan akun (`is_active`). Tidak tersedia tombol hapus fisik (`DELETE`). Akun berstatus Admin atau akun yang sedang digunakan login tidak dapat dinonaktifkan oleh Admin.
 
 Keamanan & Privasi Role:

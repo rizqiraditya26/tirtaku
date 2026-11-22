@@ -10,6 +10,7 @@ export interface Profile {
   created_by?: string | null;
   created_at: string;
   updated_at: string;
+  organization_unit?: string | null;
 }
 
 export interface City {
@@ -48,6 +49,7 @@ export interface UserListItem {
   created_at: string;
   updated_at?: string;
   last_sign_in_at?: string | null;
+  organization_unit?: string | null;
 }
 
 export const ROLE_REDIRECT: Record<UserRole, string> = {

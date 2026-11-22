@@ -44,7 +44,7 @@ export async function GET() {
   // - Superadmin sepenuhnya dikecualikan dari query maupun hasil.
   let query = supabaseAdmin
     .from("profiles")
-    .select("id, full_name, phone, role, city_id, is_active, created_by, created_at, updated_at")
+    .select("id, full_name, phone, role, city_id, is_active, created_by, created_at, updated_at, organization_unit")
     .order("created_at", { ascending: false });
 
   if (cityId) {
@@ -100,6 +100,7 @@ export async function GET() {
     created_at: p.created_at,
     updated_at: p.updated_at,
     last_sign_in_at: lastSignInMap.get(p.id) ?? null,
+    organization_unit: p.organization_unit ?? null,
   }));
 
   // 5. Urutkan pengguna:
@@ -175,7 +176,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const { full_name, email, password, phone, role } = body;
+  const { full_name, email, password, phone, role, organization_unit, is_active } = body;
 
   // Validasi Nama
   if (!full_name || typeof full_name !== "string" || full_name.trim().length < 2) {
@@ -222,6 +223,11 @@ export async function POST(request: Request) {
   const cleanEmail = email.trim().toLowerCase();
   const cleanName = full_name.trim();
   const cleanPhone = phone.trim();
+  const cleanOrgUnit =
+    typeof organization_unit === "string" && organization_unit.trim()
+      ? organization_unit.trim()
+      : null;
+  const cleanIsActive = typeof is_active === "boolean" ? is_active : true;
 
   // 1. Buat akun di Supabase Auth Admin
   const { data: newAuthData, error: authError } =
@@ -257,8 +263,9 @@ export async function POST(request: Request) {
       phone: cleanPhone,
       role: role,
       city_id: auth.cityId,
-      is_active: true,
+      is_active: cleanIsActive,
       created_by: auth.adminUser.id,
+      organization_unit: cleanOrgUnit,
     })
     .select()
     .single();

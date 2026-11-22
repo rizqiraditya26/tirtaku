@@ -31,7 +31,7 @@ export async function GET(
 
   const { data: targetProfile, error: targetError } = await supabaseAdmin
     .from("profiles")
-    .select("id, full_name, phone, role, city_id, is_active, created_by, created_at, updated_at")
+    .select("id, full_name, phone, role, city_id, is_active, created_by, created_at, updated_at, organization_unit")
     .eq("id", targetUserId)
     .maybeSingle();
 
@@ -167,6 +167,10 @@ export async function PATCH(
     );
   }
 
+  const updatePayload: Partial<Profile> = {
+    updated_at: new Date().toISOString(),
+  };
+
   // 5. Perubahan Status Aktif/Nonaktif (is_active)
   if (body.is_active !== undefined) {
     const newIsActive = Boolean(body.is_active);
@@ -191,37 +195,48 @@ export async function PATCH(
       }
     }
 
-    const { data: updatedProfile, error: updateStatusError } = await supabaseAdmin
-      .from("profiles")
-      .update({
-        is_active: newIsActive,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", targetUserId)
-      .select()
-      .single();
+    // Jika ini adalah request toggle cepat (hanya is_active tanpa perubahan data profil lain)
+    const isToggleOnly =
+      body.full_name === undefined &&
+      body.phone === undefined &&
+      body.email === undefined &&
+      body.city_id === undefined &&
+      body.role === undefined &&
+      body.organization_unit === undefined;
 
-    if (updateStatusError) {
-      return NextResponse.json(
-        { error: `Gagal memperbarui status akun: ${updateStatusError.message}` },
-        { status: 500 }
-      );
+    if (isToggleOnly) {
+      const { data: updatedProfile, error: updateStatusError } = await supabaseAdmin
+        .from("profiles")
+        .update({
+          is_active: newIsActive,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", targetUserId)
+        .select()
+        .single();
+
+      if (updateStatusError) {
+        return NextResponse.json(
+          { error: `Gagal memperbarui status akun: ${updateStatusError.message}` },
+          { status: 500 }
+        );
+      }
+
+      return NextResponse.json({
+        success: true,
+        message: `Akun ${targetProfile.full_name || "pengguna"} berhasil ${
+          newIsActive ? "diaktifkan" : "dinonaktifkan"
+        }.`,
+        user: updatedProfile,
+      });
     }
 
-    return NextResponse.json({
-      success: true,
-      message: `Akun ${targetProfile.full_name || "pengguna"} berhasil ${
-        newIsActive ? "diaktifkan" : "dinonaktifkan"
-      }.`,
-      user: updatedProfile,
-    });
+    // Jika bagian dari form edit lengkap, masukkan ke payload bersama field lainnya
+    updatePayload.is_active = newIsActive;
   }
 
-  // 6. Perubahan data profil (nama, telepon, kota, role, email)
-  const { full_name, email, phone, city_id, role } = body;
-  const updatePayload: Partial<Profile> = {
-    updated_at: new Date().toISOString(),
-  };
+  // 6. Perubahan data profil (nama, telepon, kota, role, email, organization_unit)
+  const { full_name, email, phone, city_id, role, organization_unit } = body;
 
   if (full_name !== undefined) {
     if (typeof full_name !== "string" || full_name.trim().length < 2) {
@@ -241,6 +256,14 @@ export async function PATCH(
       );
     }
     updatePayload.phone = phone.trim();
+  }
+
+  // Penanganan Unit / Instansi jika dikirim
+  if (organization_unit !== undefined) {
+    updatePayload.organization_unit =
+      typeof organization_unit === "string" && organization_unit.trim()
+        ? organization_unit.trim()
+        : null;
   }
 
   // Validasi pengubahan role
