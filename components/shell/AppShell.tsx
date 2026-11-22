@@ -150,7 +150,6 @@ export function AppShell({ user, children }: AppShellProps) {
               href: "/superadmin/water-sources",
               icon: Waves,
               description: "Cakupan sumber air nasional",
-              badge: "Tahap 5",
             },
             {
               label: "Laporan Kekeringan",
@@ -224,7 +223,6 @@ export function AppShell({ user, children }: AppShellProps) {
               href: "/admin/water-sources",
               icon: Waves,
               description: "Sumber air wilayah kota",
-              badge: "Tahap 5",
             },
             {
               label: "Laporan Kekeringan",
@@ -287,7 +285,6 @@ export function AppShell({ user, children }: AppShellProps) {
               href: "/officer/water-sources",
               icon: Waves,
               description: "Pemeriksaan sumber air",
-              badge: "Tahap 5",
             },
             {
               label: "Laporan Kekeringan",

@@ -68,10 +68,28 @@ export const ROLE_LABELS: Record<UserRole, string> = {
 // Tipe Data Modul Nasional (Superadmin)
 // ==========================================
 
-// Empat status sesuai check constraint migration dan task.md §3.3.
-// "menunggu_verifikasi" adalah status awal wajib untuk sumber air baru.
-export type WaterSourceStatus = "menunggu_verifikasi" | "aman" | "waspada" | "kritis";
-export type WaterSourceType = "waduk" | "mata_air" | "sumur_bor" | "sungai";
+// Sesuai check constraint migrasi revisi v4:
+// Kondisi fisik/ketersediaan terpadu sumber air ('belum_diketahui', 'normal', 'waspada', 'kritis', 'aman')
+// Status verifikasi petugas dipisah ke verification_status ('menunggu_verifikasi', 'terverifikasi')
+export type WaterSourceStatus =
+  | "belum_diketahui"
+  | "normal"
+  | "waspada"
+  | "kritis"
+  | "aman"
+  | "menunggu_verifikasi";
+
+export type WaterSourceVerificationStatus =
+  | "menunggu_verifikasi"
+  | "terverifikasi";
+
+export type WaterSourceType =
+  | "tandon"
+  | "sumur_bor"
+  | "sungai"
+  | "danau"
+  | "waduk"
+  | "mata_air";
 
 export interface WaterSource {
   id: string;
@@ -80,12 +98,339 @@ export interface WaterSource {
   name: string;
   type: WaterSourceType;
   status: WaterSourceStatus;
-  capacity_liter: number;
-  current_volume_liter: number;
-  latitude: number;
-  longitude: number;
+  verification_status: WaterSourceVerificationStatus;
+  deleted_at?: string | null;
+  capacity_liter?: number | null;
+  current_volume_liter?: number | null;
+  latitude?: number | null;
+  longitude?: number | null;
   address?: string | null;
   created_at?: string;
+  updated_at?: string;
+  // Metadata ringkasan kondisi ketersediaan dari view water_source_availability_summary
+  availability_condition?: AvailabilityCondition;
+  active_parameter_count?: number;
+  measured_parameter_count?: number;
+  latest_measured_at?: string | null;
+}
+
+export const WATER_SOURCE_TYPES: {
+  value: WaterSourceType;
+  label: string;
+  description: string;
+}[] = [
+  {
+    value: "tandon",
+    label: "Tandon / Penampungan",
+    description: "Tangki atau tandon penampungan air buatan",
+  },
+  {
+    value: "sumur_bor",
+    label: "Sumur Bor / Artesis",
+    description: "Pengeboran air tanah dalam dengan pompa artesis",
+  },
+  {
+    value: "sungai",
+    label: "Sungai / Aliran Air",
+    description: "Aliran air permukaan yang dapat diolah atau disalurkan",
+  },
+  {
+    value: "danau",
+    label: "Danau Alami",
+    description: "Danau alami penampung air permukaan",
+  },
+  {
+    value: "waduk",
+    label: "Waduk / Embung",
+    description: "Penampungan air buatan skala menengah hingga besar",
+  },
+  {
+    value: "mata_air",
+    label: "Mata Air Alami",
+    description: "Sumber air alami yang memancar langsung dari formasi tanah/batuan",
+  },
+];
+
+export const WATER_SOURCE_STATUSES: {
+  value: WaterSourceStatus;
+  label: string;
+  description: string;
+  badgeClass: string;
+  bgLightClass: string;
+  textClass: string;
+}[] = [
+  {
+    value: "belum_diketahui",
+    label: "Belum Diketahui",
+    description: "Kondisi ketersediaan belum memiliki pembacaan pengukuran.",
+    badgeClass: "bg-slate-100 text-slate-700 border-slate-200",
+    bgLightClass: "bg-slate-500",
+    textClass: "text-slate-700",
+  },
+  {
+    value: "normal",
+    label: "Normal",
+    description: "Kondisi hasil pengukuran berada dalam batas aman ketersediaan air.",
+    badgeClass: "bg-blue-50 text-blue-700 border-blue-200",
+    bgLightClass: "bg-blue-500",
+    textClass: "text-blue-700",
+  },
+  {
+    value: "aman",
+    label: "Aman",
+    description:
+      "Kualitas dan debit air terverifikasi layak. Siap digunakan untuk penugasan distribusi aktif.",
+    badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    bgLightClass: "bg-emerald-500",
+    textClass: "text-emerald-700",
+  },
+  {
+    value: "waspada",
+    label: "Waspada",
+    description:
+      "Debit atau kondisi fisik air mengalami penurunan. Perlu pengawasan ketat dan dilarang untuk distribusi.",
+    badgeClass: "bg-amber-50 text-amber-700 border-amber-200",
+    bgLightClass: "bg-amber-500",
+    textClass: "text-amber-700",
+  },
+  {
+    value: "kritis",
+    label: "Kritis",
+    description:
+      "Sumber air mengalami kekeringan ekstrem atau pencemaran. Dilarang keras digunakan untuk distribusi.",
+    badgeClass: "bg-rose-50 text-rose-700 border-rose-200",
+    bgLightClass: "bg-rose-500",
+    textClass: "text-rose-700",
+  },
+  {
+    value: "menunggu_verifikasi",
+    label: "Menunggu Verifikasi",
+    description: "Status administratif awal sebelum diverifikasi petugas.",
+    badgeClass: "bg-slate-100 text-slate-600 border-slate-200",
+    bgLightClass: "bg-slate-400",
+    textClass: "text-slate-600",
+  },
+];
+
+export const WATER_SOURCE_VERIFICATION_STATUSES: {
+  value: WaterSourceVerificationStatus;
+  label: string;
+  description: string;
+  badgeClass: string;
+  bgLightClass: string;
+  textClass: string;
+}[] = [
+  {
+    value: "menunggu_verifikasi",
+    label: "Menunggu Verifikasi",
+    description:
+      "Pengukuran atau perubahan kondisi baru belum diverifikasi kelayakannya oleh petugas.",
+    badgeClass: "bg-amber-50 text-amber-700 border-amber-200",
+    bgLightClass: "bg-amber-500",
+    textClass: "text-amber-700",
+  },
+  {
+    value: "terverifikasi",
+    label: "Terverifikasi",
+    description: "Kondisi fisik dan kelayakan sumber air telah diverifikasi oleh petugas.",
+    badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    bgLightClass: "bg-emerald-500",
+    textClass: "text-emerald-700",
+  },
+];
+
+// ==========================================
+// Tipe Data Pengukuran Sumber Air (Tahap 5A)
+// ==========================================
+
+export type MeasurementParameter =
+  | "volume"
+  | "depth_to_water"
+  | "water_level"
+  | "discharge";
+
+export type MeasurementUnit =
+  | "liter"
+  | "cm"
+  | "m"
+  | "liter_per_second"
+  | "m3_per_second";
+
+export type ThresholdDirection = "lower_is_worse" | "higher_is_worse";
+
+export interface WaterSourceMeasurementConfig {
+  id: string;
+  water_source_id: string;
+  parameter: MeasurementParameter;
+  unit: MeasurementUnit;
+  threshold_direction: ThresholdDirection;
+  warning_threshold: number | null;
+  critical_threshold: number | null;
+  is_active: boolean;
+  has_readings?: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+// Pemetaan parameter yang diizinkan untuk setiap jenis sumber air
+export const SOURCE_TYPE_PARAMETERS: Record<WaterSourceType, MeasurementParameter[]> = {
+  tandon: ["volume"],
+  sumur_bor: ["depth_to_water"],
+  sungai: ["water_level", "discharge"],
+  danau: ["water_level"],
+  waduk: ["water_level"],
+  mata_air: ["discharge"],
+};
+
+// Pemetaan satuan yang diizinkan untuk setiap parameter
+export const PARAMETER_UNITS: Record<MeasurementParameter, MeasurementUnit[]> = {
+  volume: ["liter"],
+  depth_to_water: ["cm", "m"],
+  water_level: ["cm", "m"],
+  discharge: ["liter_per_second", "m3_per_second"],
+};
+
+// Arah threshold baku per parameter (sesuai check constraint migration)
+export const PARAMETER_DIRECTIONS: Record<MeasurementParameter, ThresholdDirection> = {
+  volume: "lower_is_worse",
+  water_level: "lower_is_worse",
+  discharge: "lower_is_worse",
+  depth_to_water: "higher_is_worse",
+};
+
+export const MEASUREMENT_PARAMETERS_INFO: Record<
+  MeasurementParameter,
+  {
+    label: string;
+    description: string;
+    directionLabel: string;
+    directionExplanation: string;
+  }
+> = {
+  volume: {
+    label: "Volume Air",
+    description: "Total volume cadangan air tersimpan",
+    directionLabel: "Semakin rendah semakin buruk (lower is worse)",
+    directionExplanation:
+      "Kondisi memburuk jika volume air menurun di bawah ambang waspada dan kritis.",
+  },
+  depth_to_water: {
+    label: "Kedalaman Muka Air Tanah",
+    description: "Jarak dari permukaan tanah ke permukaan air sumur",
+    directionLabel: "Semakin tinggi semakin buruk (higher is worse)",
+    directionExplanation:
+      "Kondisi memburuk jika jarak muka air semakin dalam menjauhi permukaan tanah.",
+  },
+  water_level: {
+    label: "Ketinggian Muka Air",
+    description: "Tinggi elevasi permukaan air terhadap titik acuan",
+    directionLabel: "Semakin rendah semakin buruk (lower is worse)",
+    directionExplanation:
+      "Kondisi memburuk jika ketinggian muka air menyusut/surut di bawah ambang.",
+  },
+  discharge: {
+    label: "Debit Aliran Air",
+    description: "Laju volume keluaran aliran air per satuan waktu",
+    directionLabel: "Semakin rendah semakin buruk (lower is worse)",
+    directionExplanation:
+      "Kondisi memburuk jika debit aliran mengecil di bawah ambang.",
+  },
+};
+
+export const MEASUREMENT_UNITS_LABEL: Record<MeasurementUnit, string> = {
+  liter: "Liter (L)",
+  cm: "Sentimeter (cm)",
+  m: "Meter (m)",
+  liter_per_second: "Liter/detik (L/s)",
+  m3_per_second: "Meter kubik/detik (m³/s)",
+};
+
+export type AvailabilityCondition =
+  | "belum_diketahui"
+  | "normal"
+  | "waspada"
+  | "kritis";
+
+export interface WaterSourceReading {
+  id: string;
+  water_source_id: string;
+  measurement_config_id: string;
+  measured_value: number;
+  availability_condition: AvailabilityCondition;
+  measured_at: string;
+  recorded_by: string;
+  recorded_by_name?: string | null;
+  notes?: string | null;
+  created_at: string;
+  parameter?: MeasurementParameter;
+  unit?: MeasurementUnit;
+}
+
+export const AVAILABILITY_CONDITIONS: {
+  value: AvailabilityCondition;
+  label: string;
+  description: string;
+  badgeClass: string;
+  bgLightClass: string;
+  textClass: string;
+}[] = [
+  {
+    value: "belum_diketahui",
+    label: "Belum Diketahui",
+    description: "Ambang batas belum dikonfigurasi atau belum ada pembacaan.",
+    badgeClass: "bg-slate-100 text-slate-700 border-slate-200",
+    bgLightClass: "bg-slate-500",
+    textClass: "text-slate-700",
+  },
+  {
+    value: "normal",
+    label: "Normal",
+    description: "Nilai pengukuran dalam batas aman ketersediaan air.",
+    badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    bgLightClass: "bg-emerald-500",
+    textClass: "text-emerald-700",
+  },
+  {
+    value: "waspada",
+    label: "Waspada",
+    description: "Nilai pengukuran menyentuh atau melewati ambang batas waspada.",
+    badgeClass: "bg-amber-50 text-amber-700 border-amber-200",
+    bgLightClass: "bg-amber-500",
+    textClass: "text-amber-700",
+  },
+  {
+    value: "kritis",
+    label: "Kritis",
+    description: "Nilai pengukuran menyentuh atau melewati ambang batas kritis.",
+    badgeClass: "bg-rose-50 text-rose-700 border-rose-200",
+    bgLightClass: "bg-rose-500",
+    textClass: "text-rose-700",
+  },
+];
+
+export interface WaterSourceAvailabilitySummary {
+  water_source_id: string;
+  city_id: string;
+  water_source_name?: string;
+  water_source_type?: WaterSourceType;
+  verification_status?: WaterSourceVerificationStatus;
+  deleted_at?: string | null;
+  active_parameter_count: number;
+  measured_parameter_count: number;
+  latest_measured_at: string | null;
+  overall_condition: AvailabilityCondition;
+}
+
+export interface WaterSourceStatusHistory {
+  id: string;
+  water_source_id: string;
+  old_status: string;
+  new_status: string;
+  changed_by: string;
+  changed_by_name?: string | null;
+  changed_by_role?: string | null;
+  change_note: string | null;
+  changed_at: string;
 }
 
 export type DroughtReportSeverity = "rendah" | "sedang" | "tinggi" | "darurat";

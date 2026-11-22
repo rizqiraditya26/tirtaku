@@ -1,23 +1,23 @@
 # TIRTAKu — `task.md`
 
 **Dokumen kerja implementasi prototipe non-AI**  
-**Baseline database:** migrasi `20261120_TIRTAKu_MIGRATION_FINAL_AUDIT(3).sql`  
+**Baseline database:** migrasi inti `20261120_TIRTAKu_MIGRATION_FINAL_AUDIT(2).sql`, migrasi soft delete kota `20261121_superadmin_city_soft_delete(3).sql`, migrasi pengukuran manual `20261122_water_source_manual_measurements_v3.sql`, dan migrasi penyempurnaan `20261122_water_source_measurement_improvements.sql`  
 **Cakupan awal:** Kota Semarang  
-**Versi dokumen:** 2.1 — 21 November 2026
+**Versi dokumen:** 2.2 — 22 November 2026
 
 ---
 
 ## 1. Instruksi utama untuk Antigravity
 
-Bangun prototipe website TIRTAKu berdasarkan panduan rancangan versi 2.1 dan `design.md` yang menyertai dokumen ini. Website harus benar-benar terhubung ke Supabase dan menggunakan enam tabel yang sudah tersedia. Fokus hanya pada fitur operasional non-AI.
+Bangun dan lanjutkan prototipe website TIRTAKu berdasarkan panduan rancangan versi 2.2 dan `design.md` yang menyertai dokumen ini. Website harus benar-benar terhubung ke Supabase dan menggunakan sembilan tabel aplikasi yang sudah tersedia. Fokus hanya pada fitur operasional non-AI, termasuk pengukuran sumber air secara manual.
 
 **Aturan yang tidak boleh dilanggar:**
 
 1. Mulai dengan memeriksa repository, package, route, komponen, konfigurasi Supabase, dan environment variable yang sudah ada. Jangan membuat ulang project atau menimpa implementasi yang masih berfungsi.
 2. Jangan mengubah schema, menjalankan SQL, membuat migration, menghapus tabel/policy/trigger, atau mengubah data Supabase. Database sudah dimigrasikan. Jika implementasi membutuhkan schema baru, berhenti dan laporkan kebutuhan tersebut terlebih dahulu.
 3. Jangan membuat data dummy atau seed otomatis di database. Gunakan data yang sudah ada. Data uji hanya boleh dibuat secara eksplisit di lingkungan development/staging dan harus diberi label yang jelas serta tidak dikirim ke production.
-4. Jangan mengasumsikan tabel `regions`, `citizen_reports`, `drivers`, `distribution_requests`, `water_source_readings`, `water_source_status_history`, `distribution_logs`, `notifications`, atau `audit_logs` tersedia. Tabel-tabel itu **belum termasuk** dalam migrasi saat ini.
-5. Jangan menambahkan fitur AI, prediksi kekeringan, rekomendasi rute otomatis, sensor real-time, GPS tracking, atau integrasi WhatsApp otomatis.
+4. Jangan mengasumsikan tabel `regions`, `citizen_reports`, `drivers`, `distribution_requests`, `distribution_logs`, `notifications`, atau `audit_logs` tersedia. Tabel `water_source_measurement_configs`, `water_source_readings`, dan `water_source_status_history` SUDAH tersedia setelah migrasi 22 November 2026.
+5. Jangan menambahkan fitur AI, prediksi kekeringan, rekomendasi rute otomatis, integrasi sensor/perangkat IoT, simulasi sensor, MQTT, ESP32, GPS tracking, atau integrasi WhatsApp otomatis. Pengukuran sumber air pada prototipe dilakukan dengan input manual.
 6. Semua pembatasan role dan kota harus diperiksa di server. RLS tetap aktif sebagai pertahanan database. Menyembunyikan menu di frontend saja bukan keamanan.
 7. Jangan pernah mengirim `SUPABASE_SECRET_KEY`/service-role key ke browser, komponen client, URL, log, atau repository. Operasi Admin Auth dan pembuatan profil dilakukan dari server saja.
 8. Jangan menggunakan `service_role` untuk query rutin pengguna. Gunakan Supabase client berbasis sesi pengguna untuk baca/tulis operasional agar RLS diterapkan.
@@ -48,8 +48,8 @@ TIRTAKu adalah platform operasional BPBD untuk memantau data sumber air, menerim
 - Webhook atau pengiriman/penerimaan WhatsApp otomatis.
 - Login/portal/form masyarakat.
 - Data wilayah kecamatan/kelurahan/RW bertingkat.
-- Riwayat pembacaan sensor dan sensor real-time.
-- Riwayat perubahan status sumber air/laporan/distribusi terpisah.
+- Integrasi sensor, pembacaan sensor, sensor real-time, simulasi sensor, MQTT, atau ESP32.
+- Riwayat perubahan status laporan/distribusi terpisah. Riwayat perubahan status operasional sumber air dan riwayat pengukuran tersedia melalui tabel baru.
 - Lampiran foto atau bukti distribusi melalui Storage.
 - Permintaan distribusi sebagai entitas terpisah.
 - Notifikasi internal dan audit log terpisah.
@@ -57,7 +57,7 @@ TIRTAKu adalah platform operasional BPBD untuk memantau data sumber air, menerim
 
 ## 3. Baseline schema — wajib diikuti
 
-Database yang tersedia memiliki enam tabel aplikasi berikut. Profil login terhubung ke `auth.users` melalui `profiles.id`.
+Database yang tersedia memiliki sembilan tabel aplikasi: enam tabel inti (`cities`, `profiles`, `water_sources`, `drought_reports`, `fleets`, `distributions`) dan tiga tabel pengukuran sumber air (`water_source_measurement_configs`, `water_source_readings`, `water_source_status_history`). Profil login terhubung ke `auth.users` melalui `profiles.id`.
 
 ### 3.1 `cities`
 
@@ -94,16 +94,21 @@ Hanya boleh ada satu profil `superadmin`. Superadmin harus aktif dan `city_id = 
 
 ### 3.3 `water_sources`
 
-Kolom: `id`, `city_id`, `name`, `type`, `status`, `capacity_liter`, `current_volume_liter`, `latitude`, `longitude`, `address`, `created_at`, `updated_at`.
+Kolom: `id`, `city_id`, `name`, `type`, `status`, `verification_status`, `deleted_at`, `capacity_liter`, `current_volume_liter`, `latitude`, `longitude`, `address`, `created_at`, `updated_at`.
 
 Aturan:
-- `type`: `waduk`, `mata_air`, `sumur_bor`, `sungai`.
-- `status`: `menunggu_verifikasi`, `aman`, `waspada`, `kritis`.
-- Sumber baru dari pengguna terautentikasi wajib dimulai dengan `menunggu_verifikasi`.
+- `type`: `tandon`, `sumur_bor`, `sungai`, `danau`, `waduk`, `mata_air`.
+- `status`: Kondisi fisik/ketersediaan terpadu sumber air: `belum_diketahui`, `normal`, `waspada`, `kritis`, `aman`. Sumber baru dimulai dengan `belum_diketahui` (atau `normal` jika ada input awal).
+- `verification_status`: Status administratif verifikasi petugas lapangan, hanya memiliki dua nilai: `menunggu_verifikasi` atau `terverifikasi`.
+- Setiap kali kondisi fisik (`status`) berubah akibat hasil pengukuran baru atau perubahan data, trigger database secara otomatis mengembalikan `verification_status = 'menunggu_verifikasi'`.
+- Tombol aksi verifikasi langsung: Jika `menunggu_verifikasi`, petugas dapat menekan "Verifikasi" (`terverifikasi`). Jika `terverifikasi`, petugas dapat menekan "Batalkan Verifikasi" (`menunggu_verifikasi`).
+- `deleted_at`: Soft delete timestamp (nullable). Sumber air tidak dapat dihapus secara fisik (hard delete dicegah oleh trigger). Admin/Officer hanya melihat data aktif (`deleted_at IS NULL`). Hanya Superadmin yang dapat melihat data terhapus dan melakukan pemulihan (*restore*).
+- Sumber air tidak dapat dihapus (soft delete) bila masih memiliki distribusi aktif berstatus `dijadwalkan` atau `proses`.
+- Form pembuatan sumber air tidak lagi meminta volume generik untuk semua sumber air. Input pengukuran awal disesuaikan dengan parameter spesifik tiap jenis sumber air (tandon: volume; sumur bor: kedalaman; sungai/danau/waduk: tinggi muka air/debit; mata air: debit).
 - `capacity_liter` nullable; jika ada harus positif dan finite.
-- `current_volume_liter` nullable; jika ada minimal 0, finite, dan tidak melebihi kapasitas jika kapasitas diisi.
+- `current_volume_liter` nullable; jika ada minimal 0, finite, dan tidak melebihi kapasitas jika kapasitas diisi (diperbarui otomatis oleh trigger untuk tipe tandon/parameter volume).
 - Koordinat boleh kosong berpasangan; jika terisi harus valid.
-- Sumber yang dipakai distribusi aktif harus berstatus `aman`. Status sumber tidak dapat diubah keluar dari `aman` selama masih dipakai distribusi aktif.
+- Sumber yang dipakai distribusi aktif harus berstatus `aman` atau `normal` dan tidak berstatus `kritis`. Status sumber tidak dapat diubah ke `kritis` selama masih dipakai distribusi aktif.
 
 ### 3.4 `drought_reports`
 
@@ -141,7 +146,57 @@ Aturan:
 - Satu driver dan satu armada maksimal memiliki satu distribusi aktif (`dijadwalkan`/`proses`) pada satu waktu.
 - Untuk distribusi aktif: driver harus role `driver`, aktif, dan satu kota; armada harus satu kota dan tersedia saat penugasan/aktivasi; sumber air harus satu kota dan status `aman`; laporan yang ditautkan harus satu kota.
 
-### 3.7 Relasi dan aksi penghapusan
+### 3.7 `water_source_measurement_configs`
+
+Kolom aktual: `id`, `water_source_id`, `parameter`, `unit`, `threshold_direction`, `warning_threshold`, `critical_threshold`, `is_active`, `created_at`, `updated_at`.
+
+Aturan:
+- FK `water_source_id` mengacu ke `water_sources`; konfigurasi terikat pada satu sumber air.
+- Unique `(water_source_id, parameter)`: satu sumber hanya memiliki satu konfigurasi untuk setiap parameter.
+- Parameter: `volume`, `depth_to_water`, `water_level`, `discharge`.
+- Satuan: `liter`; `cm`/`m`; `liter_per_second`/`m3_per_second`, sesuai parameter.
+- Arah threshold: `lower_is_worse` untuk volume, water_level, discharge; `higher_is_worse` untuk depth_to_water.
+- Nilai threshold harus finite dan non-negatif. `warning_threshold` dan `critical_threshold` harus sama-sama NULL atau sama-sama terisi, dengan urutan yang sesuai arah threshold.
+- Parameter harus sesuai dengan jenis sumber: tandon-volume; sumur_bor-depth_to_water; sungai-water_level dan/atau discharge; danau/waduk-water_level; mata_air-discharge.
+- Satu sumber air dapat memiliki beberapa konfigurasi parameter aktif.
+- Perubahan parameter, unit, atau arah threshold dibatasi jika sudah ada pembacaan terkait. Ikuti penolakan database, jangan mengakalinya.
+
+### 3.8 `water_source_readings`
+
+Kolom aktual: `id`, `water_source_id`, `measurement_config_id`, `measured_value`, `availability_condition`, `measured_at`, `recorded_by`, `notes`, `created_at`.
+
+Aturan:
+- Seluruh data pengukuran prototipe dimasukkan manual oleh Superadmin/Admin/Officer; tidak ada sensor atau simulasi sensor.
+- `measured_value` harus finite dan non-negatif.
+- `availability_condition` dihitung otomatis oleh trigger database berdasarkan konfigurasi aktif dan threshold ketika INSERT. Nilainya: `belum_diketahui`, `normal`, `waspada`, `kritis`.
+- `recorded_by` ditentukan dari actor terautentikasi di server, bukan input browser.
+- Pembacaan bersifat immutable: tidak boleh UPDATE atau DELETE. Koreksi dilakukan dengan pembacaan baru dan catatan koreksi.
+- Untuk parameter `volume`, trigger memperbarui `water_sources.current_volume_liter` berdasarkan pembacaan terbaru; pembacaan lama tidak boleh menimpa nilai yang lebih baru.
+- FK historis menggunakan aturan RESTRICT; jangan menghapus konfigurasi/sumber yang masih memiliki pembacaan jika database menolak.
+
+### 3.9 `water_source_status_history`
+
+Kolom aktual: `id`, `water_source_id`, `old_status`, `new_status`, `changed_by`, `change_note`, `changed_at`.
+
+Aturan:
+- Menyimpan riwayat perubahan **status operasional** sumber air, bukan kondisi pengukuran.
+- Riwayat dibuat oleh trigger ketika `water_sources.status` berubah.
+- `change_note` wajib diisi untuk perubahan status yang dilakukan pengguna terautentikasi melalui aplikasi.
+- Gunakan RPC `change_water_source_operational_status(p_water_source_id UUID, p_new_status TEXT, p_change_note TEXT)` untuk mengubah status operasional dari aplikasi.
+- RPC memvalidasi actor, role, cakupan kota, status tujuan, dan alasan perubahan. Hak EXECUTE diberikan kepada role `authenticated`; jangan memanggil RPC dengan service role dari browser.
+- Status operasional tetap `menunggu_verifikasi`, `aman`, `waspada`, `kritis`. Jangan otomatis mengubah status ini berdasarkan kondisi pembacaan.
+
+### 3.10 View ringkasan kondisi
+
+View `water_source_availability_summary` menyediakan ringkasan kondisi pengukuran per sumber air, dengan `security_invoker=true`. Gunakan view ini untuk membaca `active_parameter_count`, `measured_parameter_count`, `latest_measured_at`, dan `overall_condition`. View menghitung kondisi berdasarkan pembacaan terbaru dari setiap konfigurasi parameter aktif:
+- Tidak ada pembacaan untuk semua parameter aktif → `belum_diketahui`.
+- Ada minimal satu `kritis` → `kritis`.
+- Tidak ada `kritis`, tetapi ada minimal satu `waspada` → `waspada`.
+- Pembacaan terbaru yang tersedia seluruhnya `normal` → `normal`.
+
+Kondisi pengukuran tidak sama dengan status operasional sumber air.
+
+### 3.11 Relasi dan aksi penghapusan
 
 | Relasi | Aturan FK |
 |---|---|
@@ -164,6 +219,11 @@ Aturan:
 | Fitur/data | Superadmin | Admin | Officer | Driver |
 |---|---|---|---|---|
 | Dashboard | Nasional | Kota sendiri | Kota sendiri | Tugas sendiri |
+| Konfigurasi parameter pengukuran | Lihat/CRUD/aktif-nonaktif lintas kota | Lihat/CRUD/aktif-nonaktif kota sendiri | Lihat/CRUD/aktif-nonaktif kota sendiri | Tidak ada akses |
+| Pembacaan pengukuran manual | Lihat/tambah lintas kota | Lihat/tambah kota sendiri | Lihat/tambah kota sendiri | Tidak ada akses |
+| Ringkasan kondisi pengukuran | Lintas kota | Kota sendiri | Kota sendiri | Tidak ada akses |
+| Riwayat pembacaan | Lintas kota | Kota sendiri | Kota sendiri | Tidak ada akses |
+| Riwayat perubahan status operasional | Lintas kota | Kota sendiri | Kota sendiri | Tidak ada akses |
 | Kota | Lihat/tambah/ubah | Lihat kota aktif | Lihat kota aktif | Lihat kota aktif |
 | Profil pengguna | Lihat semua; kelola selain superadmin | Pengguna kota sendiri (lihat sesama admin, officer, driver; kelola officer/driver) | Profil sendiri; baca driver kota sendiri | Profil sendiri |
 | Membuat akun | Admin/officer/driver via server | Officer/driver kota sendiri via server | Tidak | Tidak |
@@ -200,12 +260,16 @@ Catatan keamanan penting:
 
 - `/dashboard` — ringkasan operasional untuk kota akun.
 - `/users` — hanya admin; kelola officer/driver di kota sendiri.
-- `/water-sources`, `/water-sources/new`, `/water-sources/[id]`, `/water-sources/[id]/edit` — sumber air.
+- `/water-sources` — daftar sumber air dengan filter tipe, status, verifikasi, dan tombol aksi cepat (detail, edit, catat pengukuran).
+- `/water-sources/new` — tambah sumber air dengan input parameter dinamis sesuai tipe sumber (tanpa input volume generik).
+- `/water-sources/[id]` — detail sumber air murni read-only: info dasar, peta, ringkasan kondisi, riwayat pembacaan, riwayat verifikasi, serta tombol aksi verifikasi/batalkan verifikasi.
+- `/water-sources/[id]/edit` — edit sumber air sekaligus pemusatan konfigurasi parameter pengukuran & threshold.
+- `/water-sources/[id]/measurements/new` — halaman khusus pencatatan pengukuran manual baru.
 - `/reports`, `/reports/new`, `/reports/[id]` — pencatatan manual WhatsApp dan laporan kekeringan.
 - `/fleets`, `/fleets/new`, `/fleets/[id]` — armada. Tambah/hapus admin; ubah admin/officer.
 - `/distributions`, `/distributions/new`, `/distributions/[id]` — penugasan dan pemantauan distribusi.
 - `/map` — marker dari data yang memiliki koordinat.
-- `/analytics` — ringkasan/grafik dari enam tabel yang ada.
+- `/analytics` — ringkasan/grafik dari tabel yang tersedia.
 
 ### Driver
 
@@ -232,7 +296,7 @@ Setiap tahap adalah unit kerja tersendiri. Jangan lanjut ke tahap berikutnya seb
 ### Tahap 1 — Fondasi Supabase, tipe data, dan autentikasi
 
 - [x] Buat/rapikan Supabase browser client dan server client dengan `@supabase/ssr`.
-- [x] Buat tipe TypeScript untuk enam tabel aktual. Jangan menambahkan tipe seolah tabel masa depan sudah ada.
+- [x] Buat tipe TypeScript untuk sembilan tabel aktual, termasuk tiga tabel pengukuran sumber air. Jangan menambahkan tipe untuk tabel masa depan yang belum tersedia.
 - [x] Implementasikan pembacaan sesi dan profil aktif dari `profiles`.
 - [x] Buat server guard `requireUser`, `requireActiveUser`, `requireRole`, dan city scope.
 - [x] Pastikan superadmin aktif tetap bisa masuk tanpa `city_id`; role lain butuh kota aktif.
@@ -254,7 +318,7 @@ Setiap tahap adalah unit kerja tersendiri. Jangan lanjut ke tahap berikutnya seb
 
 ### Tahap 3 — Dashboard superadmin dan manajemen kota
 
-- [x] Buat dashboard nasional berdasarkan agregasi enam tabel.
+- [x] Buat dashboard nasional berdasarkan agregasi tabel operasional yang relevan; data pengukuran dapat ditambahkan ke ringkasan sumber air melalui view yang disediakan.
 - [x] Buat daftar dan form kota menggunakan kolom `name`, `province`, `latitude`, `longitude`, `is_active` (urutan default: kota aktif di atas, lalu kota nonaktif).
 - [x] Validasi koordinat sebagai pasangan; boleh keduanya kosong.
 - [x] Kota awal Kota Semarang tetap ditampilkan dari data database, bukan hardcode sebagai satu-satunya kota.
@@ -304,16 +368,61 @@ Setiap tahap adalah unit kerja tersendiri. Jangan lanjut ke tahap berikutnya seb
 
 ### Tahap 5 — Modul sumber air
 
-- [ ] Daftar sumber air dengan filter nama, tipe, status.
-- [ ] Form tambah: `name`, `type`, optional capacity/current volume, address, optional coordinates. `city_id` ditentukan server.
-- [ ] Status awal selalu `menunggu_verifikasi`; jangan kirim status final dari browser.
-- [ ] Detail dan edit sumber air.
-- [ ] Admin/officer dapat memperbarui status melalui form aksi status; status yang tersedia hanya empat nilai yang diizinkan.
-- [ ] Jika sumber digunakan distribusi aktif, tampilkan dan tangani penolakan perubahan status oleh trigger.
-- [ ] Hapus sumber hanya untuk admin/superadmin melalui konfirmasi. Jelaskan bahwa referensi pada distribusi akan menjadi `NULL`, sedangkan distribusi tetap tersimpan.
-- [ ] Jangan buat grafik sensor, readings, riwayat verifikasi, pemeriksa, atau catatan verifikasi karena kolom/tabel belum tersedia.
+- [x] Daftar sumber air dengan filter nama, tipe, status kondisi, status verifikasi (cakupan kota untuk admin/officer, cakupan nasional & filter kota untuk superadmin).
+- [x] Form tambah: `name`, `type`, address, optional coordinates. Form tidak lagi meminta input volume generik untuk semua sumber air; parameter input disesuaikan dengan jenis sumber air (`tandon`: volume & kapasitas; `sumur_bor`: kedalaman muka air; `sungai`: TMA/debit; `danau`/`waduk`: TMA; `mata_air`: debit). `city_id` ditentukan server.
+- [x] Status awal kondisi sumber: `belum_diketahui` (atau `normal` jika ada input awal). Status verifikasi awal selalu `menunggu_verifikasi`.
+- [x] Detail sumber air (`/[id]`) murni **read-only** (informasi dasar, peta lokasi Leaflet, ringkasan kondisi ketersediaan, riwayat pembacaan, dan riwayat verifikasi).
+- [x] Tombol verifikasi langsung: Penggantian icon ubah status kelayakan lama menjadi tombol aksi "Verifikasi" (`terverifikasi`) dan "Batalkan Verifikasi" (`menunggu_verifikasi`) yang mencatat riwayat perubahan ke `water_source_status_history`.
+- [x] Halaman edit sumber air (`/[id]/edit`) memusatkan pengubahan data sumber air sekaligus **konfigurasi parameter pengukuran** dan ambang batas (threshold).
+- [x] Halaman baru pencatatan pengukuran manual (`/[id]/measurements/new`) dan penambahan tombol shortcut "Catat Pengukuran" pada tabel daftar sumber air.
+- [x] Mekanisme **Soft Delete** sumber air (`deleted_at TIMESTAMPTZ NULL`):
+  - Penghapusan fisik dicegah oleh trigger database.
+  - Admin dan Superadmin dapat melakukan soft delete dengan konfirmasi yang jelas.
+  - Sumber tidak dapat dihapus jika masih terkait distribusi aktif (`dijadwalkan`/`proses`).
+  - Hanya Superadmin yang dapat melihat data sumber terhapus (tab khusus) dan melakukan pemulihan (*restore*).
+  - Admin/Officer hanya melihat sumber aktif (`deleted_at IS NULL`).
 
-**Kriteria selesai:** tambah, baca, ubah, perubahan status, validasi, dan penghapusan sesuai RLS/trigger.
+**Kriteria selesai:** penyesuaian skema database, form dinamis per tipe, halaman view read-only, tombol verifikasi langsung, konfigurasi terpusat di edit, navigasi pengukuran di tabel & halaman baru, serta soft delete & restore selesai dan terverifikasi.
+
+### Tahap 5A — Konfigurasi parameter dan pengukuran manual sumber air
+
+Tahap ini dikerjakan sebagai unit kerja terintegrasi dengan modul sumber air yang direvisi. Jangan mengerjakan tahap 6 atau tahap lain bersamaan.
+
+**Role dan hak akses:**
+- **Superadmin:** melihat dan mengelola konfigurasi parameter seluruh kota; melihat dan memasukkan pengukuran manual lintas kota; verifikasi dan batalkan verifikasi; soft delete dan restore sumber air.
+- **Admin:** melihat/mengelola konfigurasi parameter, melihat/memasukkan pengukuran manual, verifikasi status, dan soft delete hanya untuk sumber air di kota profilnya.
+- **Officer / Petugas BPBD:** melihat/mengelola konfigurasi parameter, melihat/memasukkan pengukuran manual, serta verifikasi status hanya di kota profilnya. Tidak dapat menghapus sumber air.
+- **Driver / Sopir:** tidak memiliki akses ke halaman, data, maupun endpoint konfigurasi/pengukuran/riwayat/sumber air.
+
+Hak di atas harus divalidasi pada server dan RLS. Jangan mengandalkan penyembunyian menu semata.
+
+**Tahap 5A.1 — Konfigurasi parameter (Dipusatkan di Halaman Edit)**
+- [x] Gunakan `water_source_measurement_configs`.
+- [x] Tampilkan parameter sesuai tipe sumber: `tandon` → `volume`; `sumur_bor` → `depth_to_water`; `sungai` → `water_level` dan/atau `discharge`; `danau`/`waduk` → `water_level`; `mata_air` → `discharge`.
+- [x] Satuan: volume `liter`; depth/water_level `cm` atau `m`; discharge `liter_per_second` atau `m3_per_second`.
+- [x] Arah threshold: `lower_is_worse` untuk volume/water_level/discharge; `higher_is_worse` untuk depth_to_water.
+- [x] Satu sumber boleh memiliki beberapa parameter aktif. Hormati unique constraint `(water_source_id, parameter)`.
+- [x] Pengaktifan kembali parameter nonaktif tanpa membuat duplikasi; validasi pasangan threshold NULL atau finite sesuai arah threshold.
+- [x] Diposisikan di dalam halaman edit sumber air (`/[id]/edit`) agar halaman view tetap read-only.
+
+**Tahap 5A.2 — Pencatatan pengukuran manual (Halaman Baru & Navigasi Tabel)**
+- [x] Gunakan `water_source_readings`.
+- [x] Disediakan halaman khusus baru: `/water-sources/[id]/measurements/new` (juga `/admin/...` dan `/superadmin/...`).
+- [x] Tombol shortcut aksi "Catat Pengukuran" di baris tabel daftar sumber air.
+- [x] Input: parameter aktif, nilai hasil pengukuran, waktu pengukuran (`measured_at`), catatan opsional. `recorded_by` ditentukan dari sesi pengguna di server.
+- [x] Trigger database otomatis menghitung `availability_condition` dan memperbarui status kondisi sumber air.
+- [x] Setelah pencatatan pengukuran manual berhasil disimpan oleh petugas/admin, status verifikasi sumber air langsung otomatis menjadi `terverifikasi` (dan dicatat riwayatnya ke `water_source_status_history`). Petugas tetap dapat membatalkan atau memverifikasi ulang melalui tombol aksi langsung di halaman detail bila diperlukan.
+- [x] Untuk parameter volume, trigger database memperbarui `water_sources.current_volume_liter`.
+- [x] Data pembacaan bersifat immutable (tidak ada UPDATE/DELETE).
+
+**Tahap 5A.3 — Ringkasan kondisi, verifikasi langsung, dan riwayat**
+- [x] Gunakan view `water_source_availability_summary` untuk ringkasan per sumber air.
+- [x] Tampilkan kondisi ketersediaan: `belum_diketahui`, `normal`, `waspada`, `kritis`, `aman`.
+- [x] Tombol verifikasi langsung pada halaman detail: "Verifikasi" (`terverifikasi`) dan "Batalkan Verifikasi" (`menunggu_verifikasi`) menggunakan RPC `toggle_water_source_verification`.
+- [x] Riwayat pembacaan dari `water_source_readings` dan riwayat verifikasi/perubahan status dari `water_source_status_history`.
+- [x] Halaman detail murni menampilkan data (read-only). Semua perubahan diarahkan ke halaman Edit atau Halaman Catat Pengukuran.
+
+**Kriteria selesai:** role Superadmin/Admin/Officer dapat mengelola konfigurasi dan memasukkan pengukuran sesuai scope; Driver ditolak pada UI dan endpoint; kondisi dihitung database; ringkasan dan riwayat tampil dari data aktual; tidak ada sensor/dummy; lint, typecheck, dan build lulus.
 
 ### Tahap 6 — Modul laporan kekeringan / input WhatsApp manual
 
@@ -357,8 +466,8 @@ Setiap tahap adalah unit kerja tersendiri. Jangan lanjut ke tahap berikutnya seb
 
 ### Tahap 9 — Dashboard, peta, dan analitik
 
-- [ ] Dashboard kota menghitung sumber per status, laporan per status/severity, armada per status, distribusi per status, total volume rencana dan aktual.
-- [ ] Dashboard nasional mengelompokkan metrik dengan `city_id`.
+- [ ] Dashboard kota menghitung sumber per status operasional, kondisi pengukuran sumber air dari view ringkasan, laporan per status/severity, armada per status, distribusi per status, total volume rencana dan aktual.
+- [ ] Dashboard nasional mengelompokkan metrik dengan `city_id`; ringkasan kondisi pengukuran menggunakan view yang tersedia.
 - [ ] Peta hanya menampilkan objek yang benar-benar memiliki koordinat valid: kota, sumber air, laporan, target distribusi. Jangan menampilkan posisi armada karena schema fleet tidak menyimpan koordinat.
 - [ ] Grafik tren hanya berdasarkan `created_at`, `scheduled_date`, atau data aktual yang tersedia. Jangan membuat tren pembacaan air/status historis tanpa tabel riwayat.
 - [ ] Jika koordinat tidak tersedia, tampilkan state kosong atau daftar; jangan membuat titik 0,0.
@@ -410,9 +519,20 @@ Setiap tahap adalah unit kerja tersendiri. Jangan lanjut ke tahap berikutnya seb
 | AC-14 | Distribusi dihapus | Database menolak. |
 | AC-15 | Kota dihapus/dinonaktifkan saat distribusi aktif | Penghapusan/penonaktifan ditolak. |
 | AC-16 | Data tanpa koordinat | Ditampilkan tanpa marker; tidak menggunakan 0,0. |
+| AC-17 | Driver membuka halaman/API konfigurasi pengukuran | Ditolak di server; tidak ada data yang bocor. |
+| AC-18 | Admin/Officer mencoba konfigurasi sumber kota lain | Ditolak oleh server/RLS. |
+| AC-19 | Admin/Officer membuat konfigurasi parameter yang tidak sesuai tipe sumber | Ditolak validasi/database. |
+| AC-20 | Satu sumber memiliki beberapa parameter aktif | Semua konfigurasi valid dapat disimpan dan ditampilkan. |
+| AC-21 | Pengguna memasukkan pembacaan manual | `recorded_by` berasal dari sesi tervalidasi; kondisi dihitung trigger. |
+| AC-22 | Pembacaan volume terbaru tersimpan | `current_volume_liter` diperbarui oleh trigger sesuai aturan urutan pembacaan. |
+| AC-23 | Pengguna mencoba mengubah/menghapus pembacaan historis | Database menolak; aplikasi tidak menyediakan aksi edit/hapus. |
+| AC-24 | Ada beberapa parameter dengan kondisi berbeda | View menampilkan kondisi terburuk dari pembacaan terbaru parameter aktif. |
+| AC-25 | Kondisi pembacaan berubah menjadi kritis | Status operasional `water_sources.status` tidak berubah otomatis. |
+| AC-26 | Status operasional diubah melalui aplikasi tanpa alasan | RPC menolak perubahan. |
+| AC-27 | Status operasional diubah melalui RPC dengan alasan valid | Status berubah dan riwayat `water_source_status_history` tercatat. |
 
 ## 9. Definisi selesai keseluruhan
 
-Prototipe siap dipresentasikan ketika pengguna dapat login sesuai role, mengelola enam entitas aktual sesuai kewenangan, mencatat laporan WhatsApp secara manual, memverifikasi status sumber air, mengelola armada, menjadwalkan distribusi, memperbarui tugas driver sampai selesai dengan volume aktual, melihat dashboard/peta dari data database, dan seluruh pengujian akses/aturan bisnis di atas lulus.
+Prototipe siap dipresentasikan ketika pengguna dapat login sesuai role, mengelola sembilan tabel aplikasi sesuai kewenangan, mengonfigurasi parameter sumber air, mencatat pengukuran manual, melihat kondisi dan riwayat pengukuran, mencatat laporan WhatsApp secara manual, memverifikasi status sumber air, mengelola armada, menjadwalkan distribusi, memperbarui tugas driver sampai selesai dengan volume aktual, melihat dashboard/peta dari data database, dan seluruh pengujian akses/aturan bisnis di atas lulus.
 
 Tidak boleh ada klaim AI, sensor real-time, WhatsApp otomatis, riwayat status lengkap, GPS, atau optimasi rute pada prototipe ini.
