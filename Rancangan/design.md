@@ -382,13 +382,40 @@ Detail & Alur Aksi:
 
 ### 5.8 Armada — `/fleets`
 
-Akses: superadmin (cakupan nasional), admin, officer. Superadmin dan admin dapat menambah/menghapus armada sesuai RLS; officer membaca/mengubah.
+Akses: superadmin (cakupan nasional), admin, officer. Superadmin dan admin dapat menambah/menghapus (soft delete) armada sesuai RLS; officer membaca/mengubah.
 
-Kolom: nomor polisi, jenis kendaraan, kapasitas, status.  
-Status: Tersedia, Bertugas, Pemeliharaan. Armada baru hanya boleh dimulai sebagai Tersedia atau Pemeliharaan; Bertugas memerlukan distribusi aktif.  
-Tambah hanya admin/superadmin; ubah admin/officer; hapus admin/superadmin.  
-Form: nomor polisi, jenis kendaraan, kapasitas liter, status awal. Kapasitas wajib positif.  
-Jangan tampilkan `assigned_driver` dari tabel fleet karena tidak ada kolom hubungan driver. Tampilkan sopir/tugas aktif hanya melalui relasi ke `distributions` bila diperlukan.
+Tampilan antarmuka daftar armada:
+- **Baris Filter & Aksi**: Pill filter status armada (`Semua Armada`, `Siaga`, `Dalam Rute`, `Terhapus [khusus Superadmin]`), dropdown filter kota (khusus Superadmin), dan tombol `+ Tambah Armada Tangki`.
+- **Pencarian Full Width (`w-full`)**: Input pencarian plat nomor, lembaga pemilik, atau lokasi pangkalan membentang satu baris penuh halaman.
+- **Kartu Armada**:
+  - Lembaga Pemilik (badge) & Status Operasional (`Siaga`, `Dalam Rute`, `Pemeliharaan`, `Terhapus`).
+  - Judul Kode/Nomor Polisi Truk (`plate_number`).
+  - Subtitle kapasitas air bersih (`Kapasitas: X.XXX L`, tanpa nama sopir karena pengemudi ditetapkan dinamis pada jadwal distribusi).
+  - Penugasan Saat Ini (tujuan distribusi aktif atau lokasi pangkalan standby).
+  - Sisa BBM: Menampilkan jumlah sisa BBM dan kapasitas maksimal BBM (contoh: `75 L / 100 L (75%)`) beserta bar persentase visual.
+  - Aksi: Lihat Detail Armada (membuka Modal View), Ubah Data (Modal Edit), Hapus (Soft Delete), dan Pulihkan (Restore khusus Superadmin).
+- **Modal View Detail Armada**: Menampilkan rincian lengkap kendaraan meliputi plat nomor, lembaga pemilik, kapasitas air, pangkalan, informasi BBM (kapasitas, sisa, konsumsi/km), status penugasan saat ini, serta waktu dibuat & diperbarui.
+
+Status operasional:
+- Tersedia, Bertugas, Pemeliharaan. Armada baru hanya boleh dimulai sebagai Tersedia atau Pemeliharaan; Bertugas memerlukan distribusi aktif.
+
+Form tambah & edit armada:
+- **Kode / Nomor Polisi Truk** (wajib).
+- **Lembaga Pemilik** (inputan teks, contoh: BPBD, PDAM, PMI).
+- **Kapasitas Tangki Air** (liter, wajib angka positif > 0).
+- **Lokasi Pangkalan** (inputan teks lokasi pos/pangkalan).
+- **Kapasitas BBM** (liter, opsional, angka positif).
+- **BBM Tersedia** (liter, opsional, angka non-negatif <= kapasitas BBM).
+- **Konsumsi BBM** (per km, misal: liter/km, opsional, angka positif).
+- **Status Operasional**: Pilihan Tersedia atau Pemeliharaan (status Bertugas diatur otomatis oleh sistem penugasan distribusi).
+*(Catatan: Input jenis kendaraan ditiadakan dan ditetapkan default sebagai Truk Tangki).*
+
+Soft Delete & Pemulihan (Restorasi):
+- Operasi hapus armada menerapkan **soft delete** dengan mengisi kolom `deleted_at`.
+- Penghapusan fisik (*hard delete*) ditolak langsung oleh trigger database `trg_prevent_fleet_physical_delete`.
+- Soft delete otomatis ditolak bila armada masih memiliki penugasan distribusi aktif (`dijadwalkan` atau `proses`).
+- Hanya **Superadmin** yang berwenang melihat armada yang telah terhapus dan melakukan pemulihan (*restore*) melalui fungsi RPC `public.restore_fleet(UUID)`.
+- Pengemudi tidak ditampilkan di kartu armada karena penugasan bersifat fleksibel per jadwal distribusi air (Tahap 8).
 
 ### 5.9 Distribusi — `/distributions`
 

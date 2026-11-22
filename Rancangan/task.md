@@ -123,13 +123,19 @@ Aturan:
 
 ### 3.5 `fleets`
 
-Kolom: `id`, `city_id`, `plate_number`, `vehicle_type`, `capacity_liter`, `status`, `created_at`, `updated_at`.
+Kolom: `id`, `city_id`, `plate_number` (Kode / Nomor Polisi Truk), `owner_institution` (Lembaga Pemilik), `capacity_liter` (Kapasitas Tangki Air), `base_location` (Lokasi Pangkalan), `fuel_capacity_liter` (Kapasitas BBM), `current_fuel_liter` (BBM Tersedia), `fuel_consumption_per_km` (Konsumsi BBM per km), `vehicle_type`, `status`, `deleted_at`, `created_at`, `updated_at`.
 
 Aturan:
 - `capacity_liter` wajib positif dan finite; tidak ada nilai kapasitas asumsi/default.
+- `owner_institution` input teks (contoh: BPBD, PDAM, Dinas Sosial).
+- `base_location` input teks lokasi pangkalan/pos armada.
+- `fuel_capacity_liter` kapasitas tangki BBM armada (liter, opsional/nullable, harus > 0 jika diisi).
+- `current_fuel_liter` BBM yang tersedia saat ini (liter, opsional/nullable, >= 0 dan <= fuel_capacity_liter).
+- `fuel_consumption_per_km` estimasi konsumsi BBM armada per kilometer (liter/km, opsional/nullable, > 0 jika diisi).
 - `status`: `tersedia`, `bertugas`, `pemeliharaan`.
-- `vehicle_type` berupa teks; default database `truk_tangki`.
-- Tidak ada kolom `driver_id`, `vehicle_code`, `notes`, atau relasi sopir langsung pada tabel ini. Sopir ditautkan ke armada melalui `distributions.driver_id` dan `distributions.fleet_id`.
+- `deleted_at` timestamp soft delete (nullable). Data armada tidak dihapus secara fisik (hard delete dicegah oleh trigger). Admin/Officer hanya melihat data aktif (`deleted_at IS NULL`). Hanya Superadmin yang berwenang melihat data terhapus dan melakukan pemulihan (*restore* melalui RPC `public.restore_fleet`).
+- Soft delete dilarang jika armada sedang dalam jadwal penugasan distribusi aktif (`dijadwalkan` atau `proses`).
+- Tidak ada kolom `driver_id`, `vehicle_code`, `notes`, atau relasi sopir permanen pada tabel ini. Sopir ditautkan ke armada secara fleksibel melalui `distributions.driver_id` dan `distributions.fleet_id`.
 
 ### 3.6 `distributions`
 
@@ -453,16 +459,31 @@ Hak di atas harus divalidasi pada server dan RLS. Jangan mengandalkan penyembuny
 
 **Kriteria selesai:** input pengujian laporan berjalan dengan 4 input wajib + 1 opsional, status alur verifikasi (`menunggu_verifikasi`, `terverifikasi`, `ditolak`) berfungsi, dan kolom tabel laporan sesuai spesifikasi pengujian.
 
-### Tahap 7 — Modul armada dan pemilihan driver
+### Tahap 7 — Modul armada dan pemilihan driver (Penyempurnaan Input & Soft Delete)
 
-- [ ] Daftar armada memakai `plate_number`, `vehicle_type`, `capacity_liter`, `status`.
-- [ ] Tambah armada hanya admin/superadmin; kapasitas wajib angka positif. Armada baru hanya boleh berstatus `tersedia` atau `pemeliharaan`, bukan `bertugas`.
-- [ ] Ubah armada oleh admin/officer; pengemudi hanya boleh memperbarui status armada terkait tugasnya sesuai trigger.
-- [ ] Tampilkan daftar driver dari `profiles` dengan filter `role = 'driver'`, bukan dari tabel `drivers`.
-- [ ] Jangan buat kolom hubungan sopir permanen pada armada. Penugasan sopir ke kendaraan tercermin dari `distributions.driver_id` + `fleet_id`.
-- [ ] Hapus armada hanya admin/superadmin; database dapat menolak bila masih direferensikan distribusi karena FK RESTRICT.
+- [x] Buat file migrasi SQL `supabase/migrations/20261123_fleet_improvements_and_soft_delete.sql`:
+  - Menambahkan kolom `owner_institution`, `base_location`, `fuel_capacity_liter`, `current_fuel_liter`, `fuel_consumption_per_km`, dan `deleted_at`.
+  - Check constraints untuk kapasitas BBM, BBM tersedia, konsumsi BBM per km, dan batas BBM.
+  - Index performa query `deleted_at`.
+  - Trigger pencegahan hard delete fisik (`trg_prevent_fleet_physical_delete`).
+  - Trigger proteksi soft delete saat ada penugasan distribusi aktif dan pengamanan edit armada terhapus (`trg_protect_fleet_updates`).
+  - RPC pemulihan `public.restore_fleet(UUID)` khusus Superadmin.
+  - Pembaruan RLS policy `fleets_select` dan `fleets_update`.
+- [x] Eksekusi migrasi di Supabase SQL Editor oleh pengguna (`20261123_fleet_improvements_and_soft_delete.sql` berhasil diterapkan).
+- [x] Penyesuaian antarmuka form modal tambah dan edit armada:
+  - Inputan: "Kode / Nomor Polisi Truk", "Lembaga Pemilik", "Kapasitas Tangki Air", "Lokasi Pangkalan", "Kapasitas BBM", "BBM Tersedia", "Konsumsi BBM" (per km), dan Status Operasional.
+  - Hapus inputan jenis kendaraan (otomatis default Truk Tangki).
+- [x] Penyesuaian tampilan daftar kartu armada:
+  - Hapus header atas dan switcher calon driver (Calon driver dikelola pada modul distribusi Tahap 8).
+  - Tampilkan kartu armada: Lembaga Pemilik, Status Operasional, Plat Nomor, Kapasitas Tangki Air (tanpa nama sopir permanen karena dinamis per penugasan), Penugasan Saat Ini, dan Sisa BBM (format: sisa / kapasitas maks BBM beserta persentase).
+  - Baris filter status armada (Semua, Siaga, Dalam Rute, Terhapus [Superadmin]) dan tombol Tambah Armada.
+  - Input pencarian panjang full satu halaman (`w-full`).
+  - Modal View Detail Armada untuk melihat spesifikasi lengkap armada dan BBM.
+  - Aksi hapus armada menerapkan soft delete (`deleted_at`), dan pemulihan (*restore*) khusus Superadmin pada tab terhapus.
+- [x] Endpoint API `/api/fleets` dan `/api/fleets/[id]` disesuaikan dengan input baru, soft delete, dan RPC restore.
+- [x] Verifikasi lint dan build bebas error.
 
-**Kriteria selesai:** manajemen armada berjalan, dan daftar calon sopir hanya menampilkan driver aktif pada kota yang sesuai.
+**Kriteria selesai:** penambahan/pengubahan data armada dengan input lengkap (kode/plat nomor, lembaga pemilik, kapasitas air, lokasi pangkalan, kapasitas BBM, BBM tersedia, konsumsi BBM per km) berjalan lancar, soft delete terlindungi dari tugas aktif, dan hanya Superadmin yang dapat melihat serta memulihkan armada terhapus.
 
 ### Tahap 8 — Modul distribusi dan tugas driver
 

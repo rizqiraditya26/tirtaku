@@ -575,8 +575,73 @@ export interface FleetVehicle {
   plate_number: string;
   vehicle_type?: string;
   capacity_liter: number;
+  owner_institution?: string | null;
+  base_location?: string | null;
+  fuel_capacity_liter?: number | null;
+  current_fuel_liter?: number | null;
+  fuel_consumption_per_km?: number | null;
   status: FleetStatus;
+  deleted_at?: string | null;
   created_at?: string;
+  updated_at?: string;
+  active_task?: {
+    distribution_id: string;
+    target_name: string;
+    target_address?: string | null;
+    driver_name?: string | null;
+    status: string;
+  } | null;
+}
+
+export const FLEET_STATUSES: {
+  value: FleetStatus;
+  label: string;
+  description: string;
+  badgeClass: string;
+  bgLightClass: string;
+  textClass: string;
+}[] = [
+  {
+    value: "tersedia",
+    label: "Tersedia",
+    description: "Armada siap ditugaskan untuk distribusi air bersih.",
+    badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    bgLightClass: "bg-emerald-500",
+    textClass: "text-emerald-700",
+  },
+  {
+    value: "bertugas",
+    label: "Bertugas",
+    description: "Armada sedang aktif dalam penugasan distribusi air.",
+    badgeClass: "bg-blue-50 text-blue-700 border-blue-200",
+    bgLightClass: "bg-blue-500",
+    textClass: "text-blue-700",
+  },
+  {
+    value: "pemeliharaan",
+    label: "Pemeliharaan",
+    description: "Armada sedang dalam perbaikan atau perawatan rutin.",
+    badgeClass: "bg-amber-50 text-amber-700 border-amber-200",
+    bgLightClass: "bg-amber-500",
+    textClass: "text-amber-700",
+  },
+];
+
+export interface FleetDriverInfo {
+  id: string;
+  city_id: string;
+  city_name?: string;
+  full_name: string;
+  phone_number: string | null;
+  organization_unit: string | null;
+  is_active: boolean;
+  active_task?: {
+    distribution_id: string;
+    target_name: string;
+    target_address?: string | null;
+    fleet_plate_number?: string | null;
+    status: string;
+  } | null;
 }
 
 export type DistributionStatus = "dijadwalkan" | "proses" | "selesai" | "dibatalkan";

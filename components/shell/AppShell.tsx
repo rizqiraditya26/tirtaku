@@ -162,14 +162,12 @@ export function AppShell({ user, children }: AppShellProps) {
               href: "/superadmin/fleets",
               icon: Truck,
               description: "Status armada seluruh kota",
-              badge: "Tahap 6",
             },
             {
               label: "Distribusi Air",
               href: "/superadmin/distributions",
               icon: ClipboardList,
               description: "Pemantauan distribusi",
-              badge: "Tahap 6",
             },
             {
               label: "Peta Sebaran",
@@ -234,14 +232,12 @@ export function AppShell({ user, children }: AppShellProps) {
               href: "/admin/fleets",
               icon: Truck,
               description: "Armada truk tangki",
-              badge: "Tahap 6",
             },
             {
               label: "Distribusi Air",
               href: "/admin/distributions",
               icon: ClipboardList,
               description: "Jadwal & tugas distribusi",
-              badge: "Tahap 6",
             },
             {
               label: "Peta Operasional",
@@ -295,14 +291,12 @@ export function AppShell({ user, children }: AppShellProps) {
               href: "/officer/fleets",
               icon: Truck,
               description: "Kesiapan armada",
-              badge: "Tahap 6",
             },
             {
               label: "Distribusi Air",
               href: "/officer/distributions",
               icon: ClipboardList,
               description: "Pengawasan distribusi",
-              badge: "Tahap 6",
             },
             {
               label: "Peta Operasional",
