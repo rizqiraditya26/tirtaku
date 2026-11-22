@@ -3,51 +3,31 @@
 import { useEffect, useState, useTransition, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import dynamic from "next/dynamic";
 import {
   MessageSquare,
   ArrowLeft,
-  Edit2,
   Trash2,
   Building2,
   User,
   MapPin,
   AlertTriangle,
   CheckCircle2,
-  Clock,
+  XCircle,
   Calendar,
   RefreshCw,
-  X,
-  ExternalLink,
-  Truck,
-  ShieldCheck,
+  Phone,
+  Droplets,
+  RotateCcw,
 } from "lucide-react";
 import type {
   DroughtReport,
-  DroughtReportSeverity,
   DroughtReportStatus,
+  WaterDischargeCondition,
 } from "@/types/database";
 import {
-  DROUGHT_REPORT_SEVERITIES,
+  WATER_DISCHARGE_CONDITIONS,
   DROUGHT_REPORT_STATUSES,
 } from "@/types/database";
-
-// Dynamic import Leaflet map agar aman dari error SSR
-const ReportMiniMap = dynamic(
-  () =>
-    import("@/components/reports/ReportMiniMap").then(
-      (mod) => mod.ReportMiniMap
-    ),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="w-full h-64 bg-slate-100 rounded-xl flex items-center justify-center text-slate-400 text-xs">
-        <RefreshCw className="w-5 h-5 animate-spin mr-2 text-blue-500" />
-        <span>Memuat peta lokasi aduan kekeringan...</span>
-      </div>
-    ),
-  }
-);
 
 interface ReportDetailViewProps {
   id: string;
@@ -62,14 +42,11 @@ export function ReportDetailView({ id, role }: ReportDetailViewProps) {
   const basePath = isSuperadmin ? "/superadmin" : isOfficer ? "/officer" : "/admin";
 
   const [report, setReport] = useState<DroughtReport | null>(null);
-  const [isLinkedToDistribution, setIsLinkedToDistribution] = useState(false);
-  const [linkedDistributionsCount, setLinkedDistributionsCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   // Status transition feedback
   const [isUpdatingStatus, startStatusTransition] = useTransition();
-  const [statusSelectorOpen, setStatusSelectorOpen] = useState(false);
 
   // Modal konfirmasi hapus
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
@@ -90,8 +67,6 @@ export function ReportDetailView({ id, role }: ReportDetailViewProps) {
       }
 
       setReport(data.report);
-      setIsLinkedToDistribution(data.isLinkedToDistribution || false);
-      setLinkedDistributionsCount(data.linkedDistributionsCount || 0);
     } catch (err: unknown) {
       console.error("Gagal refresh detail laporan:", err);
       setError(err instanceof Error ? err.message : "Terjadi kesalahan sistem.");
@@ -115,8 +90,6 @@ export function ReportDetailView({ id, role }: ReportDetailViewProps) {
         }
 
         setReport(data.report);
-        setIsLinkedToDistribution(data.isLinkedToDistribution || false);
-        setLinkedDistributionsCount(data.linkedDistributionsCount || 0);
       } catch (err: unknown) {
         if (ignore) return;
         console.error("Gagal load detail laporan:", err);
@@ -134,10 +107,9 @@ export function ReportDetailView({ id, role }: ReportDetailViewProps) {
     };
   }, [id]);
 
-  // Aksi Ubah Status
+  // Aksi Ubah Status (Verifikasi / Tolak)
   async function handleChangeStatus(newStatus: DroughtReportStatus) {
     if (!report) return;
-    setStatusSelectorOpen(false);
 
     startStatusTransition(async () => {
       try {
@@ -149,10 +121,17 @@ export function ReportDetailView({ id, role }: ReportDetailViewProps) {
         const data = await res.json();
 
         if (!res.ok) {
-          throw new Error(data.error || "Gagal mengubah status laporan.");
+          throw new Error(data.error || "Gagal memperbarui status verifikasi laporan.");
         }
 
-        setToastMessage(data.message || `Status berhasil diubah menjadi ${newStatus}.`);
+        const label =
+          newStatus === "terverifikasi"
+            ? "Laporan berhasil diverifikasi."
+            : newStatus === "ditolak"
+            ? "Laporan berhasil ditolak."
+            : "Status laporan dikembalikan ke Menunggu Verifikasi.";
+
+        setToastMessage(label);
         await fetchDetail();
       } catch (err: unknown) {
         setToastMessage(err instanceof Error ? err.message : "Gagal mengubah status.");
@@ -161,10 +140,8 @@ export function ReportDetailView({ id, role }: ReportDetailViewProps) {
   }
 
   // Aksi Hapus Laporan
-  async function handleDelete() {
-    if (!report) return;
+  async function confirmDeleteReport() {
     setDeleteError(null);
-
     startDeleteTransition(async () => {
       try {
         const res = await fetch(`/api/reports/${id}`, {
@@ -179,20 +156,20 @@ export function ReportDetailView({ id, role }: ReportDetailViewProps) {
         router.push(`${basePath}/reports`);
         router.refresh();
       } catch (err: unknown) {
-        setDeleteError(err instanceof Error ? err.message : "Gagal menghapus data.");
+        setDeleteError(err instanceof Error ? err.message : "Gagal menghapus laporan.");
       }
     });
   }
 
-  const getSeverityBadge = (sev: DroughtReportSeverity) => {
-    const s = DROUGHT_REPORT_SEVERITIES.find((item) => item.value === sev);
-    if (!s) return null;
+  const getDischargeBadge = (cond: WaterDischargeCondition) => {
+    const c = WATER_DISCHARGE_CONDITIONS.find((item) => item.value === cond);
+    if (!c) return <span>{cond}</span>;
     return (
       <span
-        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${s.badgeClass}`}
+        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${c.badgeClass}`}
       >
-        <span className={`w-2 h-2 rounded-full ${s.bgLightClass}`} />
-        Tingkat: {s.label}
+        <Droplets className="w-4 h-4" />
+        {c.label}
       </span>
     );
   };
@@ -212,24 +189,22 @@ export function ReportDetailView({ id, role }: ReportDetailViewProps) {
 
   if (loading) {
     return (
-      <div className="max-w-4xl mx-auto p-12 text-center text-slate-400 space-y-3">
+      <div className="p-16 text-center text-slate-400 space-y-3">
         <RefreshCw className="w-8 h-8 animate-spin mx-auto text-blue-600" />
-        <p className="text-sm font-medium">Memuat detail laporan kekeringan...</p>
+        <p className="text-sm font-medium">Memuat detail laporan...</p>
       </div>
     );
   }
 
   if (error || !report) {
     return (
-      <div className="max-w-4xl mx-auto p-8 bg-white rounded-2xl border border-slate-200 text-center space-y-4">
-        <AlertTriangle className="w-10 h-10 text-rose-500 mx-auto" />
-        <h2 className="text-base font-bold text-slate-900">
-          Laporan Tidak Ditemukan
-        </h2>
-        <p className="text-sm text-slate-500">{error || "Data tidak ditemukan."}</p>
+      <div className="max-w-xl mx-auto p-8 text-center text-rose-600 space-y-4">
+        <AlertTriangle className="w-10 h-10 mx-auto" />
+        <h2 className="text-lg font-bold">Laporan Tidak Dapat Dimuat</h2>
+        <p className="text-sm text-slate-600">{error || "Data laporan tidak ditemukan."}</p>
         <Link
           href={`${basePath}/reports`}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200 transition"
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200 transition"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Kembali ke Daftar Laporan</span>
@@ -238,27 +213,8 @@ export function ReportDetailView({ id, role }: ReportDetailViewProps) {
     );
   }
 
-  const hasCoords =
-    report.latitude !== null &&
-    report.latitude !== undefined &&
-    report.longitude !== null &&
-    report.longitude !== undefined;
-
-  // Sanitasi nomor untuk WhatsApp click to chat (buang karakter non-digit, ubah 08.. jadi 628..)
-  let waLink: string | null = null;
-  if (report.reporter_phone) {
-    const digitsOnly = report.reporter_phone.replace(/\D/g, "");
-    if (digitsOnly.startsWith("08")) {
-      waLink = `https://wa.me/62${digitsOnly.slice(1)}`;
-    } else if (digitsOnly.startsWith("62")) {
-      waLink = `https://wa.me/${digitsOnly}`;
-    } else if (digitsOnly.length >= 8) {
-      waLink = `https://wa.me/${digitsOnly}`;
-    }
-  }
-
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
+    <div className="max-w-4xl mx-auto space-y-6 pb-12">
       {/* Toast Feedback */}
       {toastMessage && (
         <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm flex items-center justify-between shadow-xs">
@@ -268,352 +224,290 @@ export function ReportDetailView({ id, role }: ReportDetailViewProps) {
           </div>
           <button
             onClick={() => setToastMessage(null)}
-            className="text-emerald-600 hover:text-emerald-800 p-1"
+            className="text-emerald-600 hover:text-emerald-800 text-xs font-semibold"
           >
-            <X className="w-4 h-4" />
+            Tutup
           </button>
         </div>
       )}
 
-      {/* Breadcrumb & Kembali */}
-      <div className="flex items-center justify-between">
+      {/* Header & Navigasi */}
+      <div>
         <Link
           href={`${basePath}/reports`}
-          className="inline-flex items-center gap-1.5 text-slate-600 hover:text-blue-600 font-medium text-sm transition"
+          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-500 hover:text-slate-800 transition mb-3"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Kembali ke Daftar Laporan</span>
         </Link>
-      </div>
-
-      {/* Header Detail Laporan */}
-      <div className="bg-white p-6 sm:p-7 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex items-start gap-3.5">
-            <div className="p-3 rounded-2xl bg-amber-50 text-amber-600 shrink-0">
-              <MessageSquare className="w-7 h-7" />
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-xl bg-blue-50 text-blue-600">
+              <MessageSquare className="w-6 h-6" />
             </div>
             <div>
-              <div className="flex items-center gap-2.5 flex-wrap">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-                  {report.reporter_name || "Aduan Warga Anonim"}
+                  Detail Laporan Aduan
                 </h1>
                 {getStatusBadge(report.status)}
-                {getSeverityBadge(report.severity)}
               </div>
-              <p className="text-xs sm:text-sm text-slate-500 mt-1 flex items-center gap-2">
-                <span>Catatan Manual WhatsApp</span>
-                <span>&bull;</span>
-                <span className="flex items-center gap-1">
-                  <Building2 className="w-3.5 h-3.5 text-slate-400" />
-                  {report.city_name}
-                </span>
+              <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+                ID Laporan: <span className="font-mono">{report.id}</span>
+                {report.city_name ? ` • Wilayah ${report.city_name}` : ""}
               </p>
             </div>
           </div>
 
-          {/* Action Buttons */}
-          <div className="flex items-center gap-2 flex-wrap">
-            {/* Quick Status Updater */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setStatusSelectorOpen(!statusSelectorOpen)}
-                disabled={isUpdatingStatus}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 text-xs font-bold hover:bg-blue-100 transition shadow-xs disabled:opacity-50"
-              >
-                {isUpdatingStatus ? (
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                )}
-                <span>Ubah Status...</span>
-              </button>
-
-              {statusSelectorOpen && (
-                <div className="absolute right-0 mt-2 w-52 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-30 animate-in fade-in-50 zoom-in-95 duration-100 text-xs">
-                  <div className="px-3 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                    Pilih Status Baru
-                  </div>
-                  {DROUGHT_REPORT_STATUSES.map((st) => (
-                    <button
-                      key={st.value}
-                      type="button"
-                      onClick={() => handleChangeStatus(st.value)}
-                      className={`w-full px-3 py-2 text-left hover:bg-slate-50 flex items-center justify-between ${
-                        report.status === st.value ? "font-bold text-blue-600 bg-blue-50/50" : "text-slate-700"
-                      }`}
-                    >
-                      <span>{st.label}</span>
-                      {report.status === st.value && (
-                        <CheckCircle2 className="w-3.5 h-3.5 text-blue-600" />
-                      )}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Tombol Edit Laporan */}
-            <Link
-              href={`${basePath}/reports/${id}/edit`}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200 transition"
-            >
-              <Edit2 className="w-3.5 h-3.5" />
-              <span>Edit Laporan</span>
-            </Link>
-
-            {/* Tombol Hapus (Hanya Superadmin & Admin) */}
+          <div className="flex items-center gap-2">
             {canDelete && (
               <button
-                type="button"
-                onClick={() => {
-                  setDeleteModalOpen(true);
-                  setDeleteError(null);
-                }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-rose-200 text-rose-600 text-xs font-semibold hover:bg-rose-50 transition"
+                onClick={() => setDeleteModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-rose-200 text-rose-700 bg-rose-50/50 hover:bg-rose-100 text-xs font-semibold transition"
+                title="Hapus Laporan"
               >
-                <Trash2 className="w-3.5 h-3.5" />
+                <Trash2 className="w-4 h-4" />
                 <span>Hapus</span>
               </button>
             )}
           </div>
         </div>
-
-        {/* Peringatan Status Menunggu */}
-        {report.status === "menunggu" && (
-          <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200/80 text-amber-900 text-xs flex items-start gap-2.5">
-            <Clock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-            <div className="space-y-0.5">
-              <p className="font-bold">Menunggu Verifikasi Petugas:</p>
-              <p className="text-amber-800">
-                Aduan ini baru dicatat dari WhatsApp dan belum diverifikasi kebenarannya di lapangan. Klik tombol <strong>Ubah Status</strong> di atas lalu pilih <strong>Diverifikasi</strong> setelah memastikan kondisi warga.
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* Info Tautan Distribusi */}
-        {isLinkedToDistribution && (
-          <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Truck className="w-4 h-4 text-blue-600 shrink-0" />
-              <span>
-                Laporan ini telah ditautkan ke dalam <strong>{linkedDistributionsCount}</strong> tugas distribusi bantuan air bersih.
-              </span>
-            </div>
-          </div>
-        )}
       </div>
 
-      {/* Grid Informasi Rinci */}
+      {/* Panel Aksi Verifikasi */}
+      <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-100 pb-4">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
+              Status Verifikasi Laporan
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Periksa rincian laporan di bawah, kemudian tentukan apakah laporan valid diverifikasi atau ditolak.
+            </p>
+          </div>
+          <div>{getStatusBadge(report.status)}</div>
+        </div>
+
+        <div className="flex items-center gap-3 flex-wrap pt-1">
+          {report.status !== "terverifikasi" && (
+            <button
+              onClick={() => handleChangeStatus("terverifikasi")}
+              disabled={isUpdatingStatus}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold transition shadow-xs disabled:opacity-50"
+            >
+              {isUpdatingStatus ? (
+                <RefreshCw className="w-4 h-4 animate-spin" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4" />
+              )}
+              <span>Verifikasi Laporan</span>
+            </button>
+          )}
+
+          {report.status !== "ditolak" && (
+            <button
+              onClick={() => handleChangeStatus("ditolak")}
+              disabled={isUpdatingStatus}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-bold transition shadow-xs disabled:opacity-50"
+            >
+              {isUpdatingStatus ? (
+                <RefreshCw className="w-4 h-4 animate-spin" />
+              ) : (
+                <XCircle className="w-4 h-4" />
+              )}
+              <span>Tolak Laporan</span>
+            </button>
+          )}
+
+          {report.status !== "menunggu_verifikasi" && (
+            <button
+              onClick={() => handleChangeStatus("menunggu_verifikasi")}
+              disabled={isUpdatingStatus}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold transition disabled:opacity-50"
+            >
+              <RotateCcw className="w-4 h-4 text-slate-400" />
+              <span>Kembalikan ke Menunggu Verifikasi</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Rincian Data Laporan */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        {/* Kolom Kiri: Kontak & Deskripsi Aduan */}
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
-          <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
-            <User className="w-5 h-5 text-emerald-600" />
-            <h3 className="font-bold text-slate-900 text-sm">
-              Kontak Pelapor &amp; Isi Aduan
+        {/* Kartu Kontak Pelapor */}
+        <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
+          <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3">
+            <User className="w-5 h-5 text-blue-600" />
+            <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
+              Kontak Pelapor
             </h3>
           </div>
 
-          <div className="space-y-3.5 text-xs">
+          <div className="space-y-3 text-sm">
             <div>
-              <span className="font-semibold text-slate-400 block uppercase tracking-wider text-[10px]">
+              <span className="text-xs text-slate-400 font-medium block">
                 Nama Pelapor
               </span>
-              <p className="text-slate-800 font-bold text-sm mt-0.5">
-                {report.reporter_name || "Warga Anonim"}
+              <p className="text-base font-bold text-slate-900 mt-0.5">
+                {report.reporter_name}
               </p>
             </div>
 
             <div>
-              <span className="font-semibold text-slate-400 block uppercase tracking-wider text-[10px]">
-                Nomor Telepon / WhatsApp
+              <span className="text-xs text-slate-400 font-medium block">
+                Nomor Telepon
               </span>
-              <div className="flex items-center justify-between mt-0.5">
-                <span className="font-mono text-slate-900 font-semibold text-sm">
-                  {report.reporter_phone || "Tidak ada nomor telepon tercatat"}
-                </span>
-                {waLink && (
-                  <a
-                    href={waLink}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-semibold text-[11px] transition"
-                  >
-                    <span>Buka WhatsApp</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                )}
+              <div className="flex items-center gap-2 mt-0.5">
+                <Phone className="w-4 h-4 text-emerald-600" />
+                <a
+                  href={`tel:${report.reporter_phone}`}
+                  className="font-mono font-semibold text-slate-800 hover:text-blue-600 transition"
+                >
+                  {report.reporter_phone}
+                </a>
               </div>
             </div>
 
-            <div className="pt-2 border-t border-slate-100">
-              <span className="font-semibold text-slate-400 block uppercase tracking-wider text-[10px]">
-                Isi Pesan Aduan Warga
-              </span>
-              <p className="text-slate-800 mt-1 leading-relaxed whitespace-pre-wrap bg-slate-50 p-3.5 rounded-xl border border-slate-100 text-xs">
-                {report.description || "Tidak ada catatan deskripsi tambahan dari pelapor."}
-              </p>
-            </div>
+            {report.created_at && (
+              <div>
+                <span className="text-xs text-slate-400 font-medium block">
+                  Waktu Pelaporan
+                </span>
+                <div className="flex items-center gap-2 text-xs text-slate-600 mt-0.5">
+                  <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                  <span>
+                    {new Date(report.created_at).toLocaleDateString("id-ID", {
+                      weekday: "long",
+                      day: "numeric",
+                      month: "long",
+                      year: "numeric",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })} WIB
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Kolom Kanan: Lokasi & Metadata */}
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
-          <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
-            <MapPin className="w-5 h-5 text-rose-600" />
-            <h3 className="font-bold text-slate-900 text-sm">
-              Lokasi Kejadian &amp; Waktu
+        {/* Kartu Kondisi Debit Air */}
+        <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
+          <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3">
+            <Droplets className="w-5 h-5 text-blue-600" />
+            <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
+              Kondisi Debit Air yang Keluar
             </h3>
           </div>
 
-          <div className="space-y-3.5 text-xs">
+          <div className="space-y-3">
             <div>
-              <span className="font-semibold text-slate-400 block uppercase tracking-wider text-[10px]">
-                Wilayah Kota
+              <span className="text-xs text-slate-400 font-medium block mb-1.5">
+                Tingkat Debit
               </span>
-              <p className="text-slate-800 font-semibold text-sm mt-0.5">
-                {report.city_name}
-              </p>
+              {getDischargeBadge(report.water_discharge_condition)}
             </div>
 
-            <div>
-              <span className="font-semibold text-slate-400 block uppercase tracking-wider text-[10px]">
-                Alamat / Keterangan Lokasi
-              </span>
-              <p className="text-slate-700 mt-0.5 leading-relaxed">
-                {report.address || "Tanpa alamat tertulis"}
-              </p>
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 text-xs text-slate-600 leading-relaxed">
+              {WATER_DISCHARGE_CONDITIONS.find(
+                (c) => c.value === report.water_discharge_condition
+              )?.description || "Informasi debit air dilaporkan warga."}
             </div>
 
-            <div className="grid grid-cols-2 gap-3 pt-1">
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
-                <span className="font-semibold text-slate-400 block uppercase tracking-wider text-[10px]">
-                  Latitude
+            {report.city_name && (
+              <div>
+                <span className="text-xs text-slate-400 font-medium block mb-1">
+                  Wilayah Kota
                 </span>
-                <p className="text-slate-800 font-mono text-xs mt-0.5">
-                  {report.latitude !== null ? report.latitude : "-"}
-                </p>
-              </div>
-
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
-                <span className="font-semibold text-slate-400 block uppercase tracking-wider text-[10px]">
-                  Longitude
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-lg">
+                  <Building2 className="w-3.5 h-3.5 text-slate-500" />
+                  {report.city_name}
                 </span>
-                <p className="text-slate-800 font-mono text-xs mt-0.5">
-                  {report.longitude !== null ? report.longitude : "-"}
-                </p>
               </div>
-            </div>
+            )}
+          </div>
+        </div>
 
-            <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
-              <span className="flex items-center gap-1">
-                <Calendar className="w-3.5 h-3.5" />
-                Dicatat:{" "}
-                {report.created_at
-                  ? new Date(report.created_at).toLocaleDateString("id-ID", {
-                      day: "numeric",
-                      month: "short",
-                      year: "numeric",
-                    })
-                  : "-"}
-              </span>
-              <span>
-                Diperbarui:{" "}
-                {report.updated_at
-                  ? new Date(report.updated_at).toLocaleDateString("id-ID", {
-                      day: "numeric",
-                      month: "short",
-                      year: "numeric",
-                    })
-                  : "-"}
-              </span>
-            </div>
+        {/* Kartu Alamat Lengkap */}
+        <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-4 md:col-span-2">
+          <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3">
+            <MapPin className="w-5 h-5 text-blue-600" />
+            <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
+              Alamat Lengkap / Lokasi Aduan
+            </h3>
+          </div>
+
+          <div className="space-y-2">
+            <p className="text-sm sm:text-base font-medium text-slate-900 leading-relaxed bg-slate-50 p-4 rounded-xl border border-slate-100">
+              {report.address}
+            </p>
+          </div>
+        </div>
+
+        {/* Kartu Deskripsi Laporan */}
+        <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-4 md:col-span-2">
+          <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3">
+            <MessageSquare className="w-5 h-5 text-blue-600" />
+            <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
+              Deskripsi Laporan (Keluhan Tambahan)
+            </h3>
+          </div>
+
+          <div>
+            {report.description ? (
+              <p className="text-sm text-slate-700 whitespace-pre-line leading-relaxed bg-slate-50 p-4 rounded-xl border border-slate-100">
+                {report.description}
+              </p>
+            ) : (
+              <p className="text-xs text-slate-400 italic bg-slate-50 p-4 rounded-xl border border-slate-100">
+                Tidak ada catatan keluhan atau deskripsi tambahan yang disertakan pada laporan ini.
+              </p>
+            )}
           </div>
         </div>
       </div>
-
-      {/* Peta Mini Lokasi Geografis (Hanya jika koordinat tersedia) */}
-      {hasCoords && (
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <MapPin className="w-5 h-5 text-orange-600" />
-              <h3 className="font-bold text-slate-900 text-sm">
-                Peta Titik Lokasi Kekeringan
-              </h3>
-            </div>
-            <span className="text-xs text-slate-400 font-mono">
-              {report.latitude?.toFixed(5)}, {report.longitude?.toFixed(5)}
-            </span>
-          </div>
-
-          <ReportMiniMap
-            latitude={report.latitude!}
-            longitude={report.longitude!}
-            reporterName={report.reporter_name}
-            address={report.address}
-            severityLabel={
-              DROUGHT_REPORT_SEVERITIES.find((s) => s.value === report.severity)?.label
-            }
-          />
-        </div>
-      )}
 
       {/* Modal Konfirmasi Hapus */}
       {deleteModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl border border-slate-200">
-            <div className="flex items-center gap-3 text-rose-600 pb-2 border-b border-slate-100">
-              <div className="p-2 rounded-xl bg-rose-50">
-                <Trash2 className="w-5 h-5 text-rose-600" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-in fade-in">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="font-bold text-slate-900 text-base">
-                  Hapus Laporan Kekeringan
+                <h3 className="text-base font-bold text-slate-900">
+                  Hapus Laporan Ini?
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Konfirmasi penghapusan permanen laporan warga
+                  Data laporan akan dihapus secara permanen dari sistem.
                 </p>
               </div>
             </div>
 
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              Apakah Anda yakin ingin menghapus laporan aduan ini? Tindakan ini tidak dapat dibatalkan.
-            </p>
-
-            <div className="p-3 bg-amber-50 border border-amber-200/80 rounded-xl text-amber-900 text-xs flex items-start gap-2">
-              <Clock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-              <span>
-                Catatan integritas: Jika laporan ini terhubung ke tugas distribusi air, relasi tautan pada distribusi akan otomatis dilepas (*set NULL*).
-              </span>
-            </div>
-
             {deleteError && (
-              <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 shrink-0" />
-                <span>{deleteError}</span>
-              </div>
+              <p className="text-xs text-rose-600 font-medium">{deleteError}</p>
             )}
 
-            <div className="flex items-center justify-end gap-2 pt-2">
+            <div className="flex items-center justify-end gap-2.5 pt-2">
               <button
                 type="button"
                 onClick={() => setDeleteModalOpen(false)}
-                disabled={isDeleting}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-100 transition"
+                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
               >
                 Batal
               </button>
               <button
                 type="button"
-                onClick={handleDelete}
                 disabled={isDeleting}
-                className="px-4 py-2 rounded-xl text-xs font-semibold bg-rose-600 text-white hover:bg-rose-700 transition flex items-center gap-1.5 shadow-xs disabled:opacity-50"
+                onClick={confirmDeleteReport}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 transition shadow-xs disabled:opacity-50"
               >
-                {isDeleting && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
+                {isDeleting ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="w-3.5 h-3.5" />
+                )}
                 <span>Ya, Hapus Laporan</span>
               </button>
             </div>

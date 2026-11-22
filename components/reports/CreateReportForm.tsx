@@ -12,14 +12,14 @@ import {
   MapPin,
   AlertTriangle,
   RefreshCw,
-  Info,
+  Droplets,
+  Check,
 } from "lucide-react";
 import type {
-  DroughtReportSeverity,
-  DroughtReportStatus,
+  WaterDischargeCondition,
   City,
 } from "@/types/database";
-import { DROUGHT_REPORT_SEVERITIES } from "@/types/database";
+import { WATER_DISCHARGE_CONDITIONS } from "@/types/database";
 
 interface CreateReportFormProps {
   role: "superadmin" | "admin" | "officer";
@@ -42,11 +42,9 @@ export function CreateReportForm({
   const [reporterName, setReporterName] = useState<string>("");
   const [reporterPhone, setReporterPhone] = useState<string>("");
   const [address, setAddress] = useState<string>("");
-  const [severity, setSeverity] = useState<DroughtReportSeverity>("sedang");
-  const [status, setStatus] = useState<DroughtReportStatus>("menunggu");
+  const [waterDischargeCondition, setWaterDischargeCondition] =
+    useState<WaterDischargeCondition>("sedang");
   const [description, setDescription] = useState<string>("");
-  const [latitude, setLatitude] = useState<string>("");
-  const [longitude, setLongitude] = useState<string>("");
 
   // Daftar kota untuk Superadmin
   const [cities, setCities] = useState<City[]>([]);
@@ -86,50 +84,40 @@ export function CreateReportForm({
     setError(null);
 
     if (isSuperadmin && !cityId) {
-      setError("Superadmin wajib memilih wilayah kota laporan.");
+      setError("Wilayah kota wajib dipilih.");
+      return;
+    }
+
+    if (!reporterName.trim()) {
+      setError("Nama pelapor wajib diisi.");
+      return;
+    }
+
+    if (!reporterPhone.trim()) {
+      setError("Nomor telepon pelapor wajib diisi.");
       return;
     }
 
     const cleanAddress = address.trim();
     if (!cleanAddress || cleanAddress.length < 3) {
-      setError("Alamat atau keterangan titik lokasi aduan wajib diisi minimal 3 karakter.");
+      setError("Alamat lengkap lokasi aduan wajib diisi minimal 3 karakter.");
       return;
     }
 
-    const hasLat = latitude.trim() !== "";
-    const hasLong = longitude.trim() !== "";
-    if (hasLat !== hasLong) {
-      setError(
-        "Koordinat Latitude dan Longitude harus diisi berpasangan atau keduanya dikosongkan."
-      );
+    if (!waterDischargeCondition) {
+      setError("Kondisi debit air wajib dipilih (kecil, sedang, atau besar).");
       return;
-    }
-
-    if (hasLat && hasLong) {
-      const latNum = Number(latitude);
-      const longNum = Number(longitude);
-      if (isNaN(latNum) || latNum < -90 || latNum > 90) {
-        setError("Nilai Latitude harus berada di antara -90 dan 90 derajat.");
-        return;
-      }
-      if (isNaN(longNum) || longNum < -180 || longNum > 180) {
-        setError("Nilai Longitude harus berada di antara -180 dan 180 derajat.");
-        return;
-      }
     }
 
     startTransition(async () => {
       try {
         const payload: Record<string, unknown> = {
           city_id: isSuperadmin ? cityId : undefined,
-          reporter_name: reporterName.trim() || null,
-          reporter_phone: reporterPhone.trim() || null,
+          reporter_name: reporterName.trim(),
+          reporter_phone: reporterPhone.trim(),
           address: cleanAddress,
-          severity,
-          status,
+          water_discharge_condition: waterDischargeCondition,
           description: description.trim() || null,
-          latitude: latitude.trim() ? Number(latitude) : null,
-          longitude: longitude.trim() ? Number(longitude) : null,
         };
 
         const res = await fetch("/api/reports", {
@@ -140,7 +128,7 @@ export function CreateReportForm({
 
         const data = await res.json();
         if (!res.ok) {
-          throw new Error(data.error || "Gagal mencatat laporan.");
+          throw new Error(data.error || "Gagal mencatat laporan aduan.");
         }
 
         router.push(`${basePath}/reports`);
@@ -152,254 +140,186 @@ export function CreateReportForm({
   }
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6">
-      {/* Breadcrumb Navigasi */}
-      <div className="flex items-center gap-2 text-sm text-slate-500">
+    <div className="max-w-3xl mx-auto space-y-6 pb-12">
+      {/* Tombol Kembali & Header */}
+      <div>
         <Link
           href={`${basePath}/reports`}
-          className="inline-flex items-center gap-1.5 text-slate-600 hover:text-blue-600 font-medium transition"
+          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-500 hover:text-slate-800 transition mb-3"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Kembali ke Daftar Laporan</span>
         </Link>
-      </div>
-
-      {/* Header Formulir */}
-      <div className="bg-white p-6 sm:p-7 rounded-2xl border border-slate-200 shadow-2xs space-y-2">
         <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-amber-50 text-amber-600">
+          <div className="p-2.5 rounded-xl bg-blue-50 text-blue-600">
             <MessageSquare className="w-6 h-6" />
           </div>
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-              Catat Laporan Kekeringan Baru
+              Catat Laporan Aduan Baru
             </h1>
-            <p className="text-xs sm:text-sm text-slate-500">
-              Pencatatan pesan aduan warga yang diterima petugas melalui WhatsApp
-            </p>
-          </div>
-        </div>
-
-        {/* Banner Penjelasan Manual */}
-        <div className="mt-3 p-3.5 rounded-xl bg-blue-50 border border-blue-200/80 text-blue-900 text-xs flex items-start gap-2.5">
-          <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
-          <div className="space-y-0.5">
-            <p className="font-bold">Dicatat Manual dari WhatsApp:</p>
-            <p className="text-blue-800">
-              Formulir ini digunakan petugas untuk mendokumentasikan aduan krisis air yang dikirimkan warga via WhatsApp ke sistem TIRTAKu. Data tidak diterima otomatis dari pihak ketiga.
+            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+              Input aduan warga terkait kondisi debit air kekeringan (Mode Pengujian)
+              {currentCityName && !isSuperadmin ? ` • Wilayah ${currentCityName}` : ""}
             </p>
           </div>
         </div>
       </div>
 
-      {/* Formulir Input */}
-      <form
-        onSubmit={handleSubmit}
-        className="bg-white p-6 sm:p-7 rounded-2xl border border-slate-200 shadow-2xs space-y-6"
-      >
-        {error && (
-          <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs sm:text-sm flex items-start gap-2.5">
-            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>{error}</span>
+      {/* Banner Error */}
+      {error && (
+        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-start gap-3 shadow-xs">
+          <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
+          <div>
+            <h4 className="font-semibold">Gagal Menyimpan Laporan</h4>
+            <p className="text-xs mt-0.5 text-rose-600">{error}</p>
           </div>
-        )}
+        </div>
+      )}
 
-        {/* Bagian 1: Wilayah Kota */}
-        <div className="space-y-4 border-b border-slate-100 pb-5">
-          <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <Building2 className="w-4 h-4 text-blue-600" />
-            <span>Cakupan Wilayah Operasional</span>
-          </h3>
-
-          {isSuperadmin ? (
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700">
-                Wilayah Kota Laporan <span className="text-rose-500">*</span>
+      {/* Form Pencatatan */}
+      <form onSubmit={handleSubmit} className="space-y-6">
+        <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-5">
+          {/* Pilihan Wilayah Kota (Hanya Superadmin) */}
+          {isSuperadmin && (
+            <div>
+              <label
+                htmlFor="citySelect"
+                className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5"
+              >
+                Wilayah Kota Penugasan <span className="text-rose-500">*</span>
               </label>
               {loadingCities ? (
-                <div className="p-2.5 text-xs text-slate-400 flex items-center gap-2">
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                <div className="flex items-center gap-2 text-xs text-slate-400 py-2">
+                  <RefreshCw className="w-4 h-4 animate-spin" />
                   <span>Memuat daftar kota...</span>
                 </div>
               ) : (
-                <select
-                  value={cityId}
-                  onChange={(e) => setCityId(e.target.value)}
-                  required
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
-                >
-                  {cities.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} ({c.province})
+                <div className="relative">
+                  <Building2 className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <select
+                    id="citySelect"
+                    value={cityId}
+                    onChange={(e) => setCityId(e.target.value)}
+                    required
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                  >
+                    <option value="" disabled>
+                      -- Pilih Kota Tujuan Laporan --
                     </option>
-                  ))}
-                </select>
+                    {cities.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} ({c.province})
+                      </option>
+                    ))}
+                  </select>
+                </div>
               )}
             </div>
-          ) : (
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-center gap-2">
-              <Building2 className="w-4 h-4 text-slate-400" />
-              <span>
-                Wilayah Penugasan: <strong>{currentCityName || "Kota Penugasan"}</strong> (ditetapkan otomatis oleh server)
-              </span>
-            </div>
           )}
-        </div>
 
-        {/* Bagian 2: Kontak Pelapor WhatsApp */}
-        <div className="space-y-4 border-b border-slate-100 pb-5">
-          <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <User className="w-4 h-4 text-emerald-600" />
-            <span>Identitas Pelapor (Opsional)</span>
-          </h3>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700">
-                Nama Pelapor
-              </label>
+          {/* Nama Pelapor */}
+          <div>
+            <label
+              htmlFor="reporterName"
+              className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5"
+            >
+              Nama Pelapor <span className="text-rose-500">*</span>
+            </label>
+            <div className="relative">
+              <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
+                id="reporterName"
                 type="text"
-                placeholder="Contoh: Bpk. Bambang / Ibu Siti"
+                required
                 value={reporterName}
                 onChange={(e) => setReporterName(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                placeholder="Contoh: Budi Santoso"
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
-              <span className="text-[11px] text-slate-400 block">
-                Boleh dikosongkan jika pelapor tidak menyebutkan nama (Anonim).
-              </span>
             </div>
+          </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-                <Phone className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Nomor Telepon / WhatsApp</span>
-              </label>
+          {/* Nomor Telepon Pelapor */}
+          <div>
+            <label
+              htmlFor="reporterPhone"
+              className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5"
+            >
+              Nomor Telepon <span className="text-rose-500">*</span>
+            </label>
+            <div className="relative">
+              <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
-                type="text"
-                placeholder="Contoh: 081234567890"
+                id="reporterPhone"
+                type="tel"
+                required
                 value={reporterPhone}
                 onChange={(e) => setReporterPhone(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
-              />
-              <span className="text-[11px] text-slate-400 block">
-                Nomor WA pelapor untuk konfirmasi atau koordinasi armada.
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Bagian 3: Lokasi & Deskripsi Aduan */}
-        <div className="space-y-4 border-b border-slate-100 pb-5">
-          <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <MapPin className="w-4 h-4 text-rose-600" />
-            <span>Lokasi dan Isi Aduan</span>
-          </h3>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-slate-700">
-              Alamat Lengkap / Titik Lokasi Kekeringan <span className="text-rose-500">*</span>
-            </label>
-            <textarea
-              rows={2}
-              required
-              placeholder="Contoh: RT 03 / RW 02 Kelurahan Sekaran, Kec. Gunungpati (Dekat Balai Warga)"
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-slate-700">
-              Isi Pesan Aduan / Deskripsi Situasi (Opsional)
-            </label>
-            <textarea
-              rows={3}
-              placeholder="Contoh: Sudah 4 hari air sumur kering, warga sekitar 30 KK membutuhkan bantuan suplai truk tangki air bersih untuk kebutuhan masak dan minum."
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-
-          {/* Koordinat GPS Opsional */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700">
-                Latitude (Opsional)
-              </label>
-              <input
-                type="number"
-                step="any"
-                placeholder="-7.0500"
-                value={latitude}
-                onChange={(e) => setLatitude(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700">
-                Longitude (Opsional)
-              </label>
-              <input
-                type="number"
-                step="any"
-                placeholder="110.4100"
-                value={longitude}
-                onChange={(e) => setLongitude(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
+                placeholder="Contoh: 08123456789"
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
               />
             </div>
           </div>
-          <span className="text-[11px] text-slate-400 block">
-            Isi Latitude &amp; Longitude secara berpasangan bila warga membagikan titik lokasi (*share location*).
-          </span>
-        </div>
 
-        {/* Bagian 4: Tingkat Keparahan & Status Awal */}
-        <div className="space-y-4">
-          <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-amber-600" />
-            <span>Klasifikasi Keparahan &amp; Status Awal</span>
-          </h3>
-
-          {/* Pilihan Severity */}
-          <div className="space-y-2">
-            <label className="text-xs font-semibold text-slate-700">
-              Tingkat Keparahan (Severity) <span className="text-rose-500">*</span>
+          {/* Alamat Lengkap */}
+          <div>
+            <label
+              htmlFor="reportAddress"
+              className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5"
+            >
+              Alamat Lengkap Lokasi Aduan <span className="text-rose-500">*</span>
             </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {DROUGHT_REPORT_SEVERITIES.map((sv) => {
-                const isSelected = severity === sv.value;
+            <div className="relative">
+              <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
+              <textarea
+                id="reportAddress"
+                rows={3}
+                required
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                placeholder="Tuliskan nama jalan, RT/RW, nomor rumah, dan kelurahan/desa..."
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+          </div>
+
+          {/* Kondisi Debit Air yang Keluar (Radio Cards) */}
+          <div>
+            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+              Kondisi Debit Air yang Keluar <span className="text-rose-500">*</span>
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {WATER_DISCHARGE_CONDITIONS.map((cond) => {
+                const isSelected = waterDischargeCondition === cond.value;
                 return (
                   <button
-                    key={sv.value}
+                    key={cond.value}
                     type="button"
-                    onClick={() => setSeverity(sv.value)}
-                    className={`p-3.5 rounded-xl border text-left transition flex items-start gap-2.5 ${
+                    onClick={() => setWaterDischargeCondition(cond.value)}
+                    className={`p-3.5 rounded-xl border text-left transition-all relative flex flex-col justify-between ${
                       isSelected
-                        ? "border-blue-500 bg-blue-50/60 shadow-2xs"
-                        : "border-slate-200 hover:border-slate-300 bg-white"
+                        ? "border-blue-600 bg-blue-50/50 ring-2 ring-blue-500/20 shadow-xs"
+                        : "border-slate-200 bg-white hover:bg-slate-50/80"
                     }`}
                   >
-                    <input
-                      type="radio"
-                      name="severity_choice"
-                      checked={isSelected}
-                      onChange={() => setSeverity(sv.value)}
-                      className="mt-0.5 text-blue-600 focus:ring-blue-500"
-                    />
-                    <div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-bold text-slate-900">
-                          {sv.label}
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between">
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold border ${cond.badgeClass}`}
+                        >
+                          <Droplets className="w-3 h-3" />
+                          {cond.label}
                         </span>
-                        <span className={`w-2 h-2 rounded-full ${sv.bgLightClass}`} />
+                        {isSelected && (
+                          <div className="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center">
+                            <Check className="w-3 h-3 stroke-[3]" />
+                          </div>
+                        )}
                       </div>
-                      <span className="text-[11px] text-slate-500 mt-0.5 block leading-relaxed">
-                        {sv.description}
-                      </span>
+                      <p className="text-xs text-slate-600 pt-1 leading-relaxed">
+                        {cond.description}
+                      </p>
                     </div>
                   </button>
                 );
@@ -407,82 +327,51 @@ export function CreateReportForm({
             </div>
           </div>
 
-          {/* Status Awal Laporan */}
-          <div className="space-y-2 pt-2">
-            <label className="text-xs font-semibold text-slate-700">
-              Status Awal Laporan <span className="text-rose-500">*</span>
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setStatus("menunggu")}
-                className={`p-3 rounded-xl border text-left transition flex items-start gap-2.5 ${
-                  status === "menunggu"
-                    ? "border-amber-500 bg-amber-50/50"
-                    : "border-slate-200 hover:border-slate-300"
-                }`}
+          {/* Deskripsi Laporan (Opsional) */}
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label
+                htmlFor="reportDescription"
+                className="block text-xs font-bold text-slate-700 uppercase tracking-wider"
               >
-                <input
-                  type="radio"
-                  name="initial_status_choice"
-                  checked={status === "menunggu"}
-                  onChange={() => setStatus("menunggu")}
-                  className="mt-0.5 text-amber-600 focus:ring-amber-500"
-                />
-                <div>
-                  <span className="text-xs font-bold text-slate-900 block">
-                    Menunggu Verifikasi
-                  </span>
-                  <span className="text-[11px] text-slate-500 block mt-0.5">
-                    Laporan baru dicatat dan menunggu konfirmasi lapangan oleh petugas.
-                  </span>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setStatus("diverifikasi")}
-                className={`p-3 rounded-xl border text-left transition flex items-start gap-2.5 ${
-                  status === "diverifikasi"
-                    ? "border-blue-500 bg-blue-50/50"
-                    : "border-slate-200 hover:border-slate-300"
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="initial_status_choice"
-                  checked={status === "diverifikasi"}
-                  onChange={() => setStatus("diverifikasi")}
-                  className="mt-0.5 text-blue-600 focus:ring-blue-500"
-                />
-                <div>
-                  <span className="text-xs font-bold text-slate-900 block">
-                    Langsung Diverifikasi
-                  </span>
-                  <span className="text-[11px] text-slate-500 block mt-0.5">
-                    Pilih opsi ini jika petugas sudah memvalidasi kebenaran aduan saat mencatat.
-                  </span>
-                </div>
-              </button>
+                Deskripsi Laporan
+              </label>
+              <span className="text-[11px] text-slate-400 font-medium">
+                Sifatnya opsional
+              </span>
             </div>
+            <textarea
+              id="reportDescription"
+              rows={4}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Catatan tambahan atau keluhan warga terkait situasi kebutuhan air (opsional)..."
+              className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
           </div>
         </div>
 
-        {/* Tombol Aksi */}
-        <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+        {/* Action Buttons */}
+        <div className="flex items-center justify-end gap-3">
           <Link
             href={`${basePath}/reports`}
-            className="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50 transition"
+            className="px-5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition"
           >
             Batal
           </Link>
           <button
             type="submit"
             disabled={isPending}
-            className="px-6 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition disabled:opacity-50 flex items-center gap-2 shadow-xs"
+            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition disabled:opacity-50 shadow-xs"
           >
-            {isPending && <RefreshCw className="w-4 h-4 animate-spin" />}
-            <span>Simpan Laporan</span>
+            {isPending ? (
+              <>
+                <RefreshCw className="w-4 h-4 animate-spin" />
+                <span>Menyimpan Laporan...</span>
+              </>
+            ) : (
+              <span>Simpan Laporan</span>
+            )}
           </button>
         </div>
       </form>

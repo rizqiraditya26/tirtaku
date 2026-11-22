@@ -13,5 +13,5 @@ export default async function EditReportRootRedirect({ params }: PageProps) {
     redirect("/driver");
   }
   const { id } = await params;
-  redirect(`/${user.role}/reports/${id}/edit`);
+  redirect(`/${user.role}/reports/${id}`);
 }

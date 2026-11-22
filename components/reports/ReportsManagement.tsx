@@ -9,22 +9,24 @@ import {
   RefreshCw,
   Phone,
   Eye,
-  Edit2,
-  Trash2,
   CheckCircle2,
-  Clock,
+  XCircle,
   X,
-  MapPin,
+  Droplets,
   MessageSquare,
+  Building2,
+  User,
+  MapPin,
+  RotateCcw,
 } from "lucide-react";
 import type {
   DroughtReport,
-  DroughtReportSeverity,
   DroughtReportStatus,
+  WaterDischargeCondition,
   City,
 } from "@/types/database";
 import {
-  DROUGHT_REPORT_SEVERITIES,
+  WATER_DISCHARGE_CONDITIONS,
   DROUGHT_REPORT_STATUSES,
 } from "@/types/database";
 
@@ -35,11 +37,12 @@ interface ReportsManagementProps {
 
 interface SummaryData {
   total: number;
-  menunggu: number;
-  diverifikasi: number;
-  ditangani: number;
-  selesai: number;
-  darurat: number;
+  menunggu_verifikasi: number;
+  terverifikasi: number;
+  ditolak: number;
+  debit_kecil: number;
+  debit_sedang: number;
+  debit_besar: number;
 }
 
 export function ReportsManagement({
@@ -48,17 +51,17 @@ export function ReportsManagement({
 }: ReportsManagementProps) {
   const isSuperadmin = role === "superadmin";
   const isOfficer = role === "officer";
-  const canDelete = isSuperadmin || role === "admin";
   const basePath = isSuperadmin ? "/superadmin" : isOfficer ? "/officer" : "/admin";
 
   const [reports, setReports] = useState<DroughtReport[]>([]);
   const [summary, setSummary] = useState<SummaryData>({
     total: 0,
-    menunggu: 0,
-    diverifikasi: 0,
-    ditangani: 0,
-    selesai: 0,
-    darurat: 0,
+    menunggu_verifikasi: 0,
+    terverifikasi: 0,
+    ditolak: 0,
+    debit_kecil: 0,
+    debit_sedang: 0,
+    debit_besar: 0,
   });
   const [cities, setCities] = useState<City[]>([]);
   const [loading, setLoading] = useState(true);
@@ -66,20 +69,69 @@ export function ReportsManagement({
 
   // Filter states
   const [search, setSearch] = useState("");
-  const [severityFilter, setSeverityFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [dischargeFilter, setDischargeFilter] = useState<string>("all");
   const [cityFilter, setCityFilter] = useState<string>("all");
 
   // Feedback toast
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Modal konfirmasi hapus
-  const [reportToDelete, setReportToDelete] = useState<DroughtReport | null>(null);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [isDeleting, startDeleteTransition] = useTransition();
+  // Modal Detail State (pengganti halaman view)
+  const [detailReport, setDetailReport] = useState<DroughtReport | null>(null);
+  const [isUpdatingStatus, startStatusTransition] = useTransition();
 
-  // Quick verify action transition
-  const [verifyingId, setVerifyingId] = useState<string | null>(null);
+  // Quick verify/reject action loading state in table
+  const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+
+  // Format tanggal & waktu dibuat (sama dengan manajemen pengguna kolom login terakhir)
+  function formatDateTime(isoString?: string | null) {
+    if (!isoString) return "-";
+    try {
+      const d = new Date(isoString);
+      if (isNaN(d.getTime())) return "-";
+
+      const timeStr = new Intl.DateTimeFormat("id-ID", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+        timeZone: "Asia/Jakarta",
+      })
+        .format(d)
+        .replace(".", ":");
+
+      const toYMD = (date: Date) =>
+        new Intl.DateTimeFormat("en-CA", {
+          timeZone: "Asia/Jakarta",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+        }).format(date);
+
+      const now = new Date();
+      const targetYMD = toYMD(d);
+      const todayYMD = toYMD(now);
+      const yesterdayYMD = toYMD(new Date(now.getTime() - 86400000));
+
+      if (targetYMD === todayYMD) {
+        return `Hari ini, ${timeStr} WIB`;
+      }
+
+      if (targetYMD === yesterdayYMD) {
+        return `Kemarin, ${timeStr} WIB`;
+      }
+
+      const dateStr = new Intl.DateTimeFormat("id-ID", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        timeZone: "Asia/Jakarta",
+      }).format(d);
+
+      return `${dateStr}, ${timeStr} WIB`;
+    } catch {
+      return isoString;
+    }
+  }
 
   const fetchReports = useCallback(async () => {
     try {
@@ -88,8 +140,8 @@ export function ReportsManagement({
 
       const params = new URLSearchParams();
       if (search.trim()) params.set("search", search.trim());
-      if (severityFilter !== "all") params.set("severity", severityFilter);
       if (statusFilter !== "all") params.set("status", statusFilter);
+      if (dischargeFilter !== "all") params.set("discharge", dischargeFilter);
       if (isSuperadmin && cityFilter !== "all") params.set("city_id", cityFilter);
 
       const res = await fetch(`/api/reports?${params.toString()}`, {
@@ -98,7 +150,7 @@ export function ReportsManagement({
       const data = await res.json();
 
       if (!res.ok) {
-        throw new Error(data.error || "Gagal memuat daftar laporan kekeringan.");
+        throw new Error(data.error || "Gagal memuat daftar laporan.");
       }
 
       setReports(data.reports || []);
@@ -114,7 +166,7 @@ export function ReportsManagement({
     } finally {
       setLoading(false);
     }
-  }, [search, severityFilter, statusFilter, cityFilter, isSuperadmin]);
+  }, [search, statusFilter, dischargeFilter, cityFilter, isSuperadmin]);
 
   useEffect(() => {
     let ignore = false;
@@ -126,8 +178,8 @@ export function ReportsManagement({
 
         const params = new URLSearchParams();
         if (search.trim()) params.set("search", search.trim());
-        if (severityFilter !== "all") params.set("severity", severityFilter);
         if (statusFilter !== "all") params.set("status", statusFilter);
+        if (dischargeFilter !== "all") params.set("discharge", dischargeFilter);
         if (isSuperadmin && cityFilter !== "all") params.set("city_id", cityFilter);
 
         const res = await fetch(`/api/reports?${params.toString()}`, {
@@ -137,7 +189,7 @@ export function ReportsManagement({
         if (ignore) return;
 
         if (!res.ok) {
-          throw new Error(data.error || "Gagal memuat daftar laporan kekeringan.");
+          throw new Error(data.error || "Gagal memuat daftar laporan.");
         }
 
         setReports(data.reports || []);
@@ -162,66 +214,66 @@ export function ReportsManagement({
     return () => {
       ignore = true;
     };
-  }, [search, severityFilter, statusFilter, cityFilter, isSuperadmin]);
+  }, [search, statusFilter, dischargeFilter, cityFilter, isSuperadmin]);
 
-  // Aksi Cepat Verifikasi Langsung (menunggu -> diverifikasi)
-  async function handleQuickVerify(reportId: string) {
-    setVerifyingId(reportId);
-    try {
-      const res = await fetch(`/api/reports/${reportId}/status`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "diverifikasi" }),
-      });
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || "Gagal memverifikasi laporan.");
-      }
-
-      setToastMessage("Laporan berhasil diverifikasi oleh petugas.");
-      await fetchReports();
-    } catch (err: unknown) {
-      setToastMessage(err instanceof Error ? err.message : "Gagal memverifikasi.");
-    } finally {
-      setVerifyingId(null);
-    }
-  }
-
-  // Aksi Hapus Laporan
-  async function confirmDeleteReport() {
-    if (!reportToDelete) return;
-    setDeleteError(null);
-
-    startDeleteTransition(async () => {
+  // Aksi Ubah Status (Verifikasi / Tolak)
+  async function handleUpdateStatus(reportId: string, newStatus: DroughtReportStatus) {
+    setActionLoadingId(reportId);
+    startStatusTransition(async () => {
       try {
-        const res = await fetch(`/api/reports/${reportToDelete.id}`, {
-          method: "DELETE",
+        const res = await fetch(`/api/reports/${reportId}/status`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: newStatus }),
         });
         const data = await res.json();
 
         if (!res.ok) {
-          throw new Error(data.error || "Gagal menghapus laporan.");
+          throw new Error(data.error || "Gagal mengubah status verifikasi laporan.");
         }
 
-        setToastMessage("Laporan kekeringan berhasil dihapus.");
-        setReportToDelete(null);
+        const label =
+          newStatus === "terverifikasi"
+            ? "Laporan berhasil diverifikasi."
+            : newStatus === "ditolak"
+            ? "Laporan berhasil ditolak."
+            : "Status laporan dikembalikan ke Menunggu Verifikasi.";
+
+        setToastMessage(label);
+
+        // Jika modal sedang terbuka, perbarui state laporan yang sedang dilihat
+        if (detailReport && detailReport.id === reportId) {
+          setDetailReport({
+            ...detailReport,
+            status: newStatus,
+          });
+        }
+
         await fetchReports();
       } catch (err: unknown) {
-        setDeleteError(err instanceof Error ? err.message : "Gagal menghapus.");
+        setToastMessage(err instanceof Error ? err.message : "Gagal memproses aksi.");
+      } finally {
+        setActionLoadingId(null);
       }
     });
   }
 
-  const getSeverityBadge = (sev: DroughtReportSeverity) => {
-    const s = DROUGHT_REPORT_SEVERITIES.find((item) => item.value === sev);
-    if (!s) return null;
+  const getDischargeBadge = (cond: WaterDischargeCondition) => {
+    const c = WATER_DISCHARGE_CONDITIONS.find((item) => item.value === cond);
+    if (!c) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
+          <Droplets className="w-3 h-3" />
+          {cond}
+        </span>
+      );
+    }
     return (
       <span
-        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${s.badgeClass}`}
+        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${c.badgeClass}`}
       >
-        <span className={`w-1.5 h-1.5 rounded-full ${s.bgLightClass}`} />
-        {s.label}
+        <Droplets className="w-3.5 h-3.5" />
+        {c.label}
       </span>
     );
   };
@@ -231,7 +283,7 @@ export function ReportsManagement({
     if (!s) return null;
     return (
       <span
-        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${s.badgeClass}`}
+        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${s.badgeClass}`}
       >
         <span className={`w-1.5 h-1.5 rounded-full ${s.bgLightClass}`} />
         {s.label}
@@ -261,20 +313,20 @@ export function ReportsManagement({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <div className="p-2.5 rounded-xl bg-amber-50 text-amber-600">
+            <div className="p-2.5 rounded-xl bg-blue-50 text-blue-600">
               <MessageSquare className="w-6 h-6" />
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-                  Laporan Kekeringan
+                  Laporan Aduan Kekeringan
                 </h1>
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200/80">
-                  Input WhatsApp Manual
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-800 border border-blue-200/80">
+                  Mode Pengujian
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                Pencatatan pesan aduan darurat air bersih dari warga yang diterima petugas melalui WhatsApp
+                Daftar aduan debit air dari warga yang siap diperiksa dan diverifikasi
                 {currentCityName && !isSuperadmin ? ` • Wilayah ${currentCityName}` : ""}
               </p>
             </div>
@@ -287,86 +339,66 @@ export function ReportsManagement({
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 text-white text-xs sm:text-sm font-semibold hover:bg-blue-700 transition shadow-xs"
           >
             <Plus className="w-4 h-4" />
-            <span>Catat Laporan Baru</span>
+            <span>Tambah Laporan Baru</span>
           </Link>
         </div>
       </div>
 
-      {/* Kartu Ringkasan Metrik (KPI) */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+      {/* Kartu Ringkasan Metrik (4 Kartu) */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-1">
           <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
-            Total Aduan
+            Total Laporan
           </span>
           <p className="text-2xl font-bold text-slate-900 font-mono">
             {summary.total}
           </p>
-          <span className="text-[10px] text-slate-400">Seluruh laporan tercatat</span>
+          <span className="text-[10px] text-slate-400">Seluruh aduan masuk</span>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-1">
-          <span className="text-[11px] font-semibold text-amber-600 uppercase tracking-wider block">
-            Menunggu
+        <div className="bg-white p-4 rounded-2xl border border-amber-200 bg-amber-50/20 shadow-2xs space-y-1">
+          <span className="text-[11px] font-semibold text-amber-700 uppercase tracking-wider block">
+            Menunggu Verifikasi
           </span>
           <p className="text-2xl font-bold text-amber-700 font-mono">
-            {summary.menunggu}
+            {summary.menunggu_verifikasi}
           </p>
-          <span className="text-[10px] text-amber-600/80">Belum diverifikasi</span>
+          <span className="text-[10px] text-amber-600/80">Perlu peninjauan</span>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-1">
-          <span className="text-[11px] font-semibold text-blue-600 uppercase tracking-wider block">
-            Diverifikasi
-          </span>
-          <p className="text-2xl font-bold text-blue-700 font-mono">
-            {summary.diverifikasi}
-          </p>
-          <span className="text-[10px] text-blue-600/80">Siap ditindaklanjuti</span>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-1">
-          <span className="text-[11px] font-semibold text-orange-600 uppercase tracking-wider block">
-            Ditangani
-          </span>
-          <p className="text-2xl font-bold text-orange-700 font-mono">
-            {summary.ditangani}
-          </p>
-          <span className="text-[10px] text-orange-600/80">Proses distribusi air</span>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-1">
-          <span className="text-[11px] font-semibold text-emerald-600 uppercase tracking-wider block">
-            Selesai
+        <div className="bg-white p-4 rounded-2xl border border-emerald-200 bg-emerald-50/20 shadow-2xs space-y-1">
+          <span className="text-[11px] font-semibold text-emerald-700 uppercase tracking-wider block">
+            Terverifikasi
           </span>
           <p className="text-2xl font-bold text-emerald-700 font-mono">
-            {summary.selesai}
+            {summary.terverifikasi}
           </p>
-          <span className="text-[10px] text-emerald-600/80">Kebutuhan terpenuhi</span>
+          <span className="text-[10px] text-emerald-600/80">Valid & disetujui</span>
         </div>
 
         <div className="bg-white p-4 rounded-2xl border border-rose-200 bg-rose-50/20 shadow-2xs space-y-1">
-          <span className="text-[11px] font-semibold text-rose-600 uppercase tracking-wider block">
-            Darurat
+          <span className="text-[11px] font-semibold text-rose-700 uppercase tracking-wider block">
+            Ditolak
           </span>
           <p className="text-2xl font-bold text-rose-700 font-mono">
-            {summary.darurat}
+            {summary.ditolak}
           </p>
-          <span className="text-[10px] text-rose-600/80">Kritis mendesak</span>
+          <span className="text-[10px] text-rose-600/80">Aduan tidak valid</span>
         </div>
       </div>
 
-      {/* Toolbar Filter & Pencarian */}
-      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-3.5">
+      {/* Filter & Pencarian */}
+      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {/* Kolom Pencarian */}
+          {/* Input Pencarian */}
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Cari pelapor, telepon WA, atau alamat..."
+              placeholder="Cari pelapor / no telp / alamat..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-9 pr-3.5 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+              className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
 
@@ -377,26 +409,26 @@ export function ReportsManagement({
               onChange={(e) => setStatusFilter(e.target.value)}
               className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-slate-700"
             >
-              <option value="all">Semua Status Laporan</option>
+              <option value="all">Semua Status</option>
               {DROUGHT_REPORT_STATUSES.map((st) => (
                 <option key={st.value} value={st.value}>
-                  Status: {st.label}
+                  {st.label}
                 </option>
               ))}
             </select>
           </div>
 
-          {/* Filter Severity */}
+          {/* Filter Kondisi Debit */}
           <div>
             <select
-              value={severityFilter}
-              onChange={(e) => setSeverityFilter(e.target.value)}
+              value={dischargeFilter}
+              onChange={(e) => setDischargeFilter(e.target.value)}
               className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-slate-700"
             >
-              <option value="all">Semua Tingkat Keparahan</option>
-              {DROUGHT_REPORT_SEVERITIES.map((sv) => (
-                <option key={sv.value} value={sv.value}>
-                  Keparahan: {sv.label}
+              <option value="all">Semua Kondisi Debit</option>
+              {WATER_DISCHARGE_CONDITIONS.map((cond) => (
+                <option key={cond.value} value={cond.value}>
+                  Debit {cond.label}
                 </option>
               ))}
             </select>
@@ -421,19 +453,19 @@ export function ReportsManagement({
           )}
         </div>
 
-        {(search || severityFilter !== "all" || statusFilter !== "all" || cityFilter !== "all") && (
+        {(search || statusFilter !== "all" || dischargeFilter !== "all" || cityFilter !== "all") && (
           <div className="flex items-center justify-between text-xs text-slate-500 pt-2 border-t border-slate-100">
-            <span>Filter aktif diterapkan pada daftar laporan.</span>
+            <span>Filter diterapkan pada daftar laporan.</span>
             <button
               onClick={() => {
                 setSearch("");
-                setSeverityFilter("all");
                 setStatusFilter("all");
+                setDischargeFilter("all");
                 setCityFilter("all");
               }}
               className="text-blue-600 hover:text-blue-800 font-semibold"
             >
-              Reset Semua Filter
+              Reset Filter
             </button>
           </div>
         )}
@@ -444,7 +476,7 @@ export function ReportsManagement({
         {loading ? (
           <div className="p-12 text-center text-slate-400 space-y-3">
             <RefreshCw className="w-8 h-8 animate-spin mx-auto text-blue-600" />
-            <p className="text-xs sm:text-sm font-medium">Memuat data laporan kekeringan...</p>
+            <p className="text-xs sm:text-sm font-medium">Memuat data laporan aduan...</p>
           </div>
         ) : error ? (
           <div className="p-8 text-center text-rose-600 space-y-3">
@@ -465,9 +497,9 @@ export function ReportsManagement({
               Tidak ada laporan yang ditemukan
             </h3>
             <p className="text-xs text-slate-500 max-w-sm mx-auto">
-              {search || severityFilter !== "all" || statusFilter !== "all" || cityFilter !== "all"
-                ? "Tidak ada laporan yang sesuai dengan kriteria filter saat ini."
-                : "Belum ada aduan kekeringan yang dicatat dari WhatsApp. Tekan tombol Catat Laporan Baru di atas untuk memasukkan pesan aduan warga."}
+              {search || statusFilter !== "all" || dischargeFilter !== "all" || cityFilter !== "all"
+                ? "Tidak ada laporan yang sesuai dengan filter yang dipilih."
+                : "Belum ada laporan aduan kekeringan yang dicatat. Tekan Tambah Laporan Baru di atas untuk mencatat aduan warga."}
             </p>
           </div>
         ) : (
@@ -477,138 +509,121 @@ export function ReportsManagement({
                 <tr>
                   <th className="py-3.5 px-4">Kontak Pelapor</th>
                   <th className="py-3.5 px-4">Alamat / Lokasi Aduan</th>
-                  {isSuperadmin && <th className="py-3.5 px-4">Wilayah Kota</th>}
-                  <th className="py-3.5 px-4">Tingkat Keparahan</th>
-                  <th className="py-3.5 px-4">Status Laporan</th>
-                  <th className="py-3.5 px-4">Tanggal Masuk</th>
+                  <th className="py-3.5 px-4">Kondisi Debit</th>
+                  <th className="py-3.5 px-4">Status Verifikasi</th>
+                  <th className="py-3.5 px-4">Waktu Dibuat</th>
                   <th className="py-3.5 px-4 text-right">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {reports.map((r) => {
+                  const isActionLoading = actionLoadingId === r.id;
+
                   return (
                     <tr
                       key={r.id}
                       className="hover:bg-slate-50/80 transition-colors group"
                     >
-                      {/* Pelapor */}
-                      <td className="py-3.5 px-4">
-                        <div className="space-y-0.5">
-                          <Link
-                            href={`${basePath}/reports/${r.id}`}
-                            className="font-semibold text-slate-900 group-hover:text-blue-600 transition block text-sm"
+                      {/* Kolom 1: Kontak Pelapor */}
+                      <td className="py-3.5 px-4 align-top">
+                        <div className="space-y-1">
+                          <button
+                            type="button"
+                            onClick={() => setDetailReport(r)}
+                            className="font-bold text-slate-900 hover:text-blue-600 transition text-sm text-left block"
                           >
-                            {r.reporter_name || "Warga Anonim"}
-                          </Link>
-                          {r.reporter_phone ? (
-                            <span className="inline-flex items-center gap-1 text-xs text-slate-500 font-mono">
-                              <Phone className="w-3 h-3 text-emerald-600" />
-                              {r.reporter_phone}
-                            </span>
-                          ) : (
-                            <span className="text-[11px] text-slate-400 italic">
-                              Tanpa nomor kontak
-                            </span>
-                          )}
+                            {r.reporter_name}
+                          </button>
+                          <div className="flex items-center gap-1.5 text-xs text-slate-500 font-mono">
+                            <Phone className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            <span>{r.reporter_phone}</span>
+                          </div>
                         </div>
                       </td>
 
-                      {/* Alamat */}
-                      <td className="py-3.5 px-4">
-                        <div className="max-w-xs">
-                          <p className="text-xs text-slate-800 line-clamp-2">
-                            {r.address || "Tanpa alamat tertulis"}
+                      {/* Kolom 2: Alamat / Lokasi Aduan */}
+                      <td className="py-3.5 px-4 align-top">
+                        <div className="max-w-xs sm:max-w-md space-y-1">
+                          <p className="text-xs sm:text-sm text-slate-800 font-medium leading-relaxed">
+                            {r.address}
                           </p>
-                          {r.latitude !== null && r.longitude !== null ? (
-                            <span className="inline-flex items-center gap-1 text-[10px] text-blue-600 font-mono mt-0.5">
-                              <MapPin className="w-3 h-3" />
-                              {r.latitude.toFixed(4)}, {r.longitude.toFixed(4)}
+                          {isSuperadmin && r.city_name && (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded">
+                              <Building2 className="w-3 h-3" />
+                              {r.city_name}
                             </span>
-                          ) : (
-                            <span className="text-[10px] text-slate-400 italic">
-                              Tanpa GPS
-                            </span>
+                          )}
+                          {r.description && (
+                            <p className="text-xs text-slate-500 italic line-clamp-1 pt-0.5">
+                              &ldquo;{r.description}&rdquo;
+                            </p>
                           )}
                         </div>
                       </td>
 
-                      {/* Kota (Superadmin) */}
-                      {isSuperadmin && (
-                        <td className="py-3.5 px-4 text-xs font-medium text-slate-600">
-                          {r.city_name}
-                        </td>
-                      )}
-
-                      {/* Tingkat Keparahan */}
-                      <td className="py-3.5 px-4">
-                        {getSeverityBadge(r.severity)}
+                      {/* Kolom 3: Kondisi Debit */}
+                      <td className="py-3.5 px-4 align-top">
+                        <div className="pt-0.5">
+                          {getDischargeBadge(r.water_discharge_condition)}
+                        </div>
                       </td>
 
-                      {/* Status Laporan */}
-                      <td className="py-3.5 px-4">
-                        {getStatusBadge(r.status)}
+                      {/* Kolom 4: Status Verifikasi */}
+                      <td className="py-3.5 px-4 align-top">
+                        <div className="pt-0.5">
+                          {getStatusBadge(r.status)}
+                        </div>
                       </td>
 
-                      {/* Tanggal Masuk */}
-                      <td className="py-3.5 px-4 text-xs text-slate-500">
-                        {r.created_at
-                          ? new Date(r.created_at).toLocaleDateString("id-ID", {
-                              day: "numeric",
-                              month: "short",
-                              year: "numeric",
-                            })
-                          : "-"}
+                      {/* Kolom 5: Waktu Dibuat */}
+                      <td className="py-3.5 px-4 align-top text-xs text-slate-600 whitespace-nowrap">
+                        <span className="font-medium text-slate-700">
+                          {formatDateTime(r.created_at)}
+                        </span>
                       </td>
 
-                      {/* Aksi */}
-                      <td className="py-3.5 px-4 text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          {/* Quick Verify button jika masih menunggu */}
-                          {r.status === "menunggu" && (
-                            <button
-                              onClick={() => handleQuickVerify(r.id)}
-                              disabled={verifyingId === r.id}
-                              title="Verifikasi Laporan Langsung"
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition"
-                            >
-                              {verifyingId === r.id ? (
-                                <RefreshCw className="w-4 h-4 animate-spin text-blue-600" />
-                              ) : (
-                                <CheckCircle2 className="w-4 h-4 text-blue-600" />
-                              )}
-                            </button>
-                          )}
-
-                          {/* Detail */}
-                          <Link
-                            href={`${basePath}/reports/${r.id}`}
-                            title="Lihat Rincian Laporan"
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
+                      {/* Kolom 6: Aksi */}
+                      <td className="py-3.5 px-4 align-top text-right">
+                        <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                          {/* Tombol Lihat Detail (Membuka Modal) */}
+                          <button
+                            type="button"
+                            onClick={() => setDetailReport(r)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition shadow-2xs"
+                            title="Lihat Detail Laporan"
                           >
-                            <Eye className="w-4 h-4" />
-                          </Link>
+                            <Eye className="w-3.5 h-3.5 text-slate-500" />
+                            <span>Lihat</span>
+                          </button>
 
-                          {/* Edit */}
-                          <Link
-                            href={`${basePath}/reports/${r.id}/edit`}
-                            title="Edit Laporan"
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition"
-                          >
-                            <Edit2 className="w-4 h-4" />
-                          </Link>
-
-                          {/* Hapus (hanya Admin & Superadmin) */}
-                          {canDelete && (
-                            <button
-                              onClick={() => {
-                                setReportToDelete(r);
-                                setDeleteError(null);
-                              }}
-                              title="Hapus Laporan"
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                          {/* Tombol Cepat Verifikasi jika status masih menunggu */}
+                          {r.status === "menunggu_verifikasi" && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateStatus(r.id, "terverifikasi")}
+                                disabled={isActionLoading}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-700 hover:bg-emerald-100 transition disabled:opacity-50 shadow-2xs"
+                                title="Verifikasi Laporan"
+                              >
+                                {isActionLoading ? (
+                                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                                )}
+                                <span>Verifikasi</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateStatus(r.id, "ditolak")}
+                                disabled={isActionLoading}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700 hover:bg-rose-100 transition disabled:opacity-50 shadow-2xs"
+                                title="Tolak Laporan"
+                              >
+                                <XCircle className="w-3.5 h-3.5 text-rose-600" />
+                                <span>Tolak</span>
+                              </button>
+                            </>
                           )}
                         </div>
                       </td>
@@ -621,61 +636,189 @@ export function ReportsManagement({
         )}
       </div>
 
-      {/* Modal Konfirmasi Hapus Laporan */}
-      {reportToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl border border-slate-200">
-            <div className="flex items-center gap-3 text-rose-600 pb-2 border-b border-slate-100">
-              <div className="p-2 rounded-xl bg-rose-50">
-                <Trash2 className="w-5 h-5 text-rose-600" />
+      {/* Modal Detail & Verifikasi Laporan (Pengganti Halaman View) */}
+      {detailReport && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-in fade-in">
+          <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 space-y-5 max-h-[90vh] overflow-y-auto">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-xl bg-blue-50 text-blue-600">
+                  <MessageSquare className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base sm:text-lg font-bold text-slate-900">
+                    Rincian Laporan Aduan
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    ID: <span className="font-mono">{detailReport.id}</span>
+                  </p>
+                </div>
               </div>
-              <div>
-                <h3 className="font-bold text-slate-900 text-base">
-                  Hapus Laporan Kekeringan
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Konfirmasi penghapusan catatan laporan warga
+              <button
+                type="button"
+                onClick={() => setDetailReport(null)}
+                className="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg hover:bg-slate-100 transition"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="space-y-4">
+              {/* Status & Waktu */}
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-3.5 bg-slate-50 rounded-xl border border-slate-100 text-xs">
+                <div>
+                  <span className="text-slate-500">Status Verifikasi:</span>
+                  <div className="mt-1">{getStatusBadge(detailReport.status)}</div>
+                </div>
+                <div className="sm:text-right">
+                  <span className="text-slate-500">Waktu Dibuat:</span>
+                  <p className="font-semibold text-slate-800 mt-0.5">
+                    {formatDateTime(detailReport.created_at)}
+                  </p>
+                </div>
+              </div>
+
+              {/* Data Pelapor & Debit Air */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                {/* Kontak Pelapor */}
+                <div className="p-4 rounded-xl border border-slate-200 space-y-2">
+                  <div className="flex items-center gap-2 text-xs font-bold text-slate-700 uppercase tracking-wider">
+                    <User className="w-4 h-4 text-blue-600" />
+                    <span>Kontak Pelapor</span>
+                  </div>
+                  <div>
+                    <span className="text-xs text-slate-400">Nama Pelapor:</span>
+                    <p className="font-bold text-slate-900 text-sm">
+                      {detailReport.reporter_name}
+                    </p>
+                  </div>
+                  <div>
+                    <span className="text-xs text-slate-400">Nomor Telepon:</span>
+                    <div className="flex items-center gap-1.5 mt-0.5">
+                      <Phone className="w-3.5 h-3.5 text-emerald-600" />
+                      <a
+                        href={`tel:${detailReport.reporter_phone}`}
+                        className="font-mono text-sm font-semibold text-blue-600 hover:underline"
+                      >
+                        {detailReport.reporter_phone}
+                      </a>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Kondisi Debit Air */}
+                <div className="p-4 rounded-xl border border-slate-200 space-y-2">
+                  <div className="flex items-center gap-2 text-xs font-bold text-slate-700 uppercase tracking-wider">
+                    <Droplets className="w-4 h-4 text-blue-600" />
+                    <span>Kondisi Debit Air</span>
+                  </div>
+                  <div>
+                    <span className="text-xs text-slate-400">Tingkat Debit:</span>
+                    <div className="mt-1">
+                      {getDischargeBadge(detailReport.water_discharge_condition)}
+                    </div>
+                  </div>
+                  <p className="text-xs text-slate-600 leading-relaxed pt-1">
+                    {WATER_DISCHARGE_CONDITIONS.find(
+                      (c) => c.value === detailReport.water_discharge_condition
+                    )?.description || "Informasi debit air dilaporkan warga."}
+                  </p>
+                </div>
+              </div>
+
+              {/* Alamat Lengkap Lokasi Aduan */}
+              <div className="p-4 rounded-xl border border-slate-200 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-xs font-bold text-slate-700 uppercase tracking-wider">
+                    <MapPin className="w-4 h-4 text-blue-600" />
+                    <span>Alamat / Lokasi Aduan</span>
+                  </div>
+                  {isSuperadmin && detailReport.city_name && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded">
+                      <Building2 className="w-3 h-3" />
+                      {detailReport.city_name}
+                    </span>
+                  )}
+                </div>
+                <p className="text-sm text-slate-800 leading-relaxed font-medium">
+                  {detailReport.address}
                 </p>
               </div>
-            </div>
 
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              Apakah Anda yakin ingin menghapus laporan aduan dari{" "}
-              <strong>{reportToDelete.reporter_name || "Warga Anonim"}</strong> di lokasi{" "}
-              <strong>&ldquo;{reportToDelete.address}&rdquo;</strong>?
-            </p>
-
-            <div className="p-3 bg-amber-50 border border-amber-200/80 rounded-xl text-amber-900 text-xs flex items-start gap-2">
-              <Clock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-              <span>
-                Catatan: Jika laporan ini sebelumnya sudah ditautkan ke tugas distribusi air, relasi tautan laporan pada distribusi akan otomatis dilepas (*set NULL*).
-              </span>
-            </div>
-
-            {deleteError && (
-              <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 shrink-0" />
-                <span>{deleteError}</span>
+              {/* Deskripsi Laporan */}
+              <div className="p-4 rounded-xl border border-slate-200 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-bold text-slate-700 uppercase tracking-wider">
+                  <MessageSquare className="w-4 h-4 text-blue-600" />
+                  <span>Deskripsi Laporan (Keluhan Tambahan)</span>
+                </div>
+                {detailReport.description ? (
+                  <p className="text-xs sm:text-sm text-slate-700 whitespace-pre-line leading-relaxed">
+                    {detailReport.description}
+                  </p>
+                ) : (
+                  <p className="text-xs text-slate-400 italic">
+                    Tidak ada deskripsi keluhan tambahan yang disertakan pada laporan ini.
+                  </p>
+                )}
               </div>
-            )}
+            </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2">
+            {/* Modal Actions (Aksi Verifikasi Langsung) */}
+            <div className="border-t border-slate-100 pt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className="flex items-center gap-2 flex-wrap">
+                {detailReport.status !== "terverifikasi" && (
+                  <button
+                    type="button"
+                    onClick={() => handleUpdateStatus(detailReport.id, "terverifikasi")}
+                    disabled={isUpdatingStatus}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-xs disabled:opacity-50"
+                  >
+                    {isUpdatingStatus ? (
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                    )}
+                    <span>Verifikasi Laporan</span>
+                  </button>
+                )}
+
+                {detailReport.status !== "ditolak" && (
+                  <button
+                    type="button"
+                    onClick={() => handleUpdateStatus(detailReport.id, "ditolak")}
+                    disabled={isUpdatingStatus}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition shadow-xs disabled:opacity-50"
+                  >
+                    {isUpdatingStatus ? (
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <XCircle className="w-3.5 h-3.5" />
+                    )}
+                    <span>Tolak Laporan</span>
+                  </button>
+                )}
+
+                {detailReport.status !== "menunggu_verifikasi" && (
+                  <button
+                    type="button"
+                    onClick={() => handleUpdateStatus(detailReport.id, "menunggu_verifikasi")}
+                    disabled={isUpdatingStatus}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition disabled:opacity-50"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 text-slate-400" />
+                    <span>Kembalikan ke Menunggu</span>
+                  </button>
+                )}
+              </div>
+
               <button
                 type="button"
-                onClick={() => setReportToDelete(null)}
-                disabled={isDeleting}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-100 transition"
+                onClick={() => setDetailReport(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
               >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={confirmDeleteReport}
-                disabled={isDeleting}
-                className="px-4 py-2 rounded-xl text-xs font-semibold bg-rose-600 text-white hover:bg-rose-700 transition flex items-center gap-1.5 shadow-xs disabled:opacity-50"
-              >
-                {isDeleting && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
-                <span>Ya, Hapus Laporan</span>
+                Tutup
               </button>
             </div>
           </div>

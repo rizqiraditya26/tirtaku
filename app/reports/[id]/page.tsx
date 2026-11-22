@@ -3,15 +3,11 @@ export const instant = false;
 import { redirect } from "next/navigation";
 import { requireActiveUser } from "@/lib/auth/requireRole";
 
-interface PageProps {
-  params: Promise<{ id: string }>;
-}
-
-export default async function ReportDetailRootRedirect({ params }: PageProps) {
+export default async function ReportRootDetailPage() {
   const user = await requireActiveUser();
   if (user.role === "driver") {
     redirect("/driver");
   }
-  const { id } = await params;
-  redirect(`/${user.role}/reports/${id}`);
+  // Halaman view digantikan oleh modal pada daftar laporan
+  redirect(`/${user.role}/reports`);
 }

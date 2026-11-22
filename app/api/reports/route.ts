@@ -5,28 +5,27 @@ import type {
   DroughtReport,
   DroughtReportSeverity,
   DroughtReportStatus,
+  WaterDischargeCondition,
   City,
 } from "@/types/database";
 
-const VALID_SEVERITIES: DroughtReportSeverity[] = [
-  "rendah",
-  "sedang",
-  "tinggi",
-  "darurat",
+const VALID_STATUSES: DroughtReportStatus[] = [
+  "menunggu_verifikasi",
+  "terverifikasi",
+  "ditolak",
 ];
 
-const VALID_STATUSES: DroughtReportStatus[] = [
-  "menunggu",
-  "diverifikasi",
-  "ditangani",
-  "selesai",
+const VALID_DISCHARGES: WaterDischargeCondition[] = [
+  "kecil",
+  "sedang",
+  "besar",
 ];
 
 /**
  * GET /api/reports
- * Mengambil daftar laporan kekeringan (aduan WhatsApp) sesuai batasan peran.
+ * Mengambil daftar laporan kekeringan (aduan warga) sesuai batasan peran.
  *
- * Aturan Otorisasi & Scope (design.md §5.7 & task.md §4):
+ * Scope:
  * - Superadmin: cakupan nasional seluruh kota aktif, dapat memfilter per kota.
  * - Admin & Officer: cakupan kota penugasan sendiri secara ketat.
  * - Driver: ditolak 403.
@@ -42,8 +41,8 @@ export async function GET(request: NextRequest) {
 
   const { searchParams } = new URL(request.url);
   const search = (searchParams.get("search") || "").trim().toLowerCase();
-  const severityFilter = searchParams.get("severity");
   const statusFilter = searchParams.get("status");
+  const dischargeFilter = searchParams.get("discharge");
   const cityFilter = searchParams.get("city_id");
 
   const supabaseAdmin = createAdminClient();
@@ -66,12 +65,12 @@ export async function GET(request: NextRequest) {
     query = query.eq("city_id", targetCityId);
   }
 
-  if (severityFilter && severityFilter !== "all" && VALID_SEVERITIES.includes(severityFilter as DroughtReportSeverity)) {
-    query = query.eq("severity", severityFilter);
-  }
-
   if (statusFilter && statusFilter !== "all" && VALID_STATUSES.includes(statusFilter as DroughtReportStatus)) {
     query = query.eq("status", statusFilter);
+  }
+
+  if (dischargeFilter && dischargeFilter !== "all" && VALID_DISCHARGES.includes(dischargeFilter as WaterDischargeCondition)) {
+    query = query.eq("water_discharge_condition", dischargeFilter);
   }
 
   const { data: rawReports, error: reportsError } = await query;
@@ -105,14 +104,15 @@ export async function GET(request: NextRequest) {
     id: r.id,
     city_id: r.city_id,
     city_name: cityMap.get(r.city_id) || "Kota Tidak Diketahui",
-    reporter_name: r.reporter_name || null,
-    reporter_phone: r.reporter_phone || null,
-    severity: r.severity as DroughtReportSeverity,
-    status: r.status as DroughtReportStatus,
+    reporter_name: r.reporter_name || "-",
+    reporter_phone: r.reporter_phone || "-",
+    address: r.address || "-",
+    water_discharge_condition: (r.water_discharge_condition as WaterDischargeCondition) || "sedang",
     description: r.description || null,
+    status: (r.status as DroughtReportStatus) || "menunggu_verifikasi",
+    severity: r.severity as DroughtReportSeverity,
     latitude: r.latitude !== null ? Number(r.latitude) : null,
     longitude: r.longitude !== null ? Number(r.longitude) : null,
-    address: r.address || null,
     created_at: r.created_at,
     updated_at: r.updated_at,
   }));
@@ -120,9 +120,9 @@ export async function GET(request: NextRequest) {
   // 4. Filter teks pencarian jika ada
   if (search) {
     reports = reports.filter((r) => {
-      const matchName = r.reporter_name?.toLowerCase().includes(search) ?? false;
-      const matchPhone = r.reporter_phone?.toLowerCase().includes(search) ?? false;
-      const matchAddress = r.address?.toLowerCase().includes(search) ?? false;
+      const matchName = r.reporter_name.toLowerCase().includes(search);
+      const matchPhone = r.reporter_phone.toLowerCase().includes(search);
+      const matchAddress = r.address.toLowerCase().includes(search);
       const matchDesc = r.description?.toLowerCase().includes(search) ?? false;
       const matchCity = r.city_name?.toLowerCase().includes(search) ?? false;
       return matchName || matchPhone || matchAddress || matchDesc || matchCity;
@@ -130,7 +130,7 @@ export async function GET(request: NextRequest) {
   }
 
   // 5. Hitung metrik ringkasan (KPI summary)
-  let statsQuery = supabaseAdmin.from("drought_reports").select("status, severity");
+  let statsQuery = supabaseAdmin.from("drought_reports").select("status, water_discharge_condition");
   if (targetCityId) {
     statsQuery = statsQuery.eq("city_id", targetCityId);
   }
@@ -138,20 +138,22 @@ export async function GET(request: NextRequest) {
 
   const summary = {
     total: statsData?.length || 0,
-    menunggu: 0,
-    diverifikasi: 0,
-    ditangani: 0,
-    selesai: 0,
-    darurat: 0,
+    menunggu_verifikasi: 0,
+    terverifikasi: 0,
+    ditolak: 0,
+    debit_kecil: 0,
+    debit_sedang: 0,
+    debit_besar: 0,
   };
 
   (statsData || []).forEach((item) => {
-    if (item.status === "menunggu") summary.menunggu++;
-    else if (item.status === "diverifikasi") summary.diverifikasi++;
-    else if (item.status === "ditangani") summary.ditangani++;
-    else if (item.status === "selesai") summary.selesai++;
+    if (item.status === "menunggu_verifikasi") summary.menunggu_verifikasi++;
+    else if (item.status === "terverifikasi") summary.terverifikasi++;
+    else if (item.status === "ditolak") summary.ditolak++;
 
-    if (item.severity === "darurat") summary.darurat++;
+    if (item.water_discharge_condition === "kecil") summary.debit_kecil++;
+    else if (item.water_discharge_condition === "sedang") summary.debit_sedang++;
+    else if (item.water_discharge_condition === "besar") summary.debit_besar++;
   });
 
   return NextResponse.json({
@@ -165,16 +167,15 @@ export async function GET(request: NextRequest) {
 
 /**
  * POST /api/reports
- * Mencatat laporan aduan warga manual dari WhatsApp (Tahap 6).
+ * Mencatat laporan aduan warga (Form Sederhana Pengujian).
  *
- * Aturan Otorisasi & Scope:
- * - Superadmin: dapat memilih kota aktif tujuan.
- * - Admin & Officer: kota otomatis ditentukan server dari profil penugasan.
- * - Driver: ditolak 403.
- *
- * Batasan Teknis & Integritas Schema (task.md §3.4 & §6 Tahap 6):
- * - Field yang disimpan HANYA: reporter_name, reporter_phone, severity, status, description, address, latitude, longitude; city_id dari server.
- * - DILARANG menyimpan kolom kategori/channel/priority/region/attachment karena belum ada di schema database.
+ * Input:
+ * - reporter_name: Wajib
+ * - reporter_phone: Wajib
+ * - address: Wajib
+ * - water_discharge_condition: Wajib ('kecil' | 'sedang' | 'besar')
+ * - description: Opsional
+ * - city_id: Wajib untuk superadmin, otomatis dari profile untuk admin/officer.
  */
 export async function POST(request: NextRequest) {
   const auth = await verifyOperationalApi();
@@ -192,12 +193,9 @@ export async function POST(request: NextRequest) {
     const {
       reporter_name,
       reporter_phone,
-      severity,
-      status,
-      description,
       address,
-      latitude,
-      longitude,
+      water_discharge_condition,
+      description,
       city_id,
     } = body;
 
@@ -235,81 +233,47 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 2. Validasi Severity
-    const cleanSeverity = (severity || "sedang") as DroughtReportSeverity;
-    if (!VALID_SEVERITIES.includes(cleanSeverity)) {
+    // 2. Validasi Nama Pelapor (Wajib)
+    const cleanReporterName = typeof reporter_name === "string" ? reporter_name.trim() : "";
+    if (!cleanReporterName) {
       return NextResponse.json(
-        { error: "Tingkat keparahan (severity) tidak valid. Pilihan: rendah, sedang, tinggi, darurat." },
+        { error: "Nama pelapor wajib diisi." },
         { status: 400 }
       );
     }
 
-    // 3. Validasi Status (Default: menunggu)
-    const cleanStatus = (status || "menunggu") as DroughtReportStatus;
-    if (!VALID_STATUSES.includes(cleanStatus)) {
+    // 3. Validasi Nomor Telepon (Wajib)
+    const cleanReporterPhone = typeof reporter_phone === "string" ? reporter_phone.trim() : "";
+    if (!cleanReporterPhone) {
       return NextResponse.json(
-        { error: "Status laporan tidak valid. Pilihan: menunggu, diverifikasi, ditangani, selesai." },
+        { error: "Nomor telepon pelapor wajib diisi." },
         { status: 400 }
       );
     }
 
-    // 4. Validasi Alamat (wajib ada informasi lokasi)
+    // 4. Validasi Alamat Lengkap (Wajib)
     const cleanAddress = typeof address === "string" ? address.trim() : "";
     if (!cleanAddress || cleanAddress.length < 3) {
       return NextResponse.json(
-        { error: "Alamat atau keterangan lokasi kekeringan wajib diisi minimal 3 karakter." },
+        { error: "Alamat lengkap lokasi aduan wajib diisi minimal 3 karakter." },
         { status: 400 }
       );
     }
 
-    // 5. Validasi Nama Pelapor & Telepon opsional
-    const cleanReporterName =
-      typeof reporter_name === "string" && reporter_name.trim().length > 0
-        ? reporter_name.trim()
-        : null;
+    // 5. Validasi Kondisi Debit Air (Wajib: kecil, sedang, besar)
+    const cleanDischarge = (water_discharge_condition || "").trim().toLowerCase() as WaterDischargeCondition;
+    if (!VALID_DISCHARGES.includes(cleanDischarge)) {
+      return NextResponse.json(
+        { error: "Kondisi debit air wajib dipilih. Pilihan: kecil, sedang, besar." },
+        { status: 400 }
+      );
+    }
 
-    const cleanReporterPhone =
-      typeof reporter_phone === "string" && reporter_phone.trim().length > 0
-        ? reporter_phone.trim()
-        : null;
-
+    // 6. Deskripsi (Opsional)
     const cleanDescription =
       typeof description === "string" && description.trim().length > 0
         ? description.trim()
         : null;
-
-    // 6. Validasi Koordinat GPS (harus berpasangan atau keduanya null)
-    let parsedLat: number | null = null;
-    let parsedLong: number | null = null;
-
-    const hasLat = latitude !== undefined && latitude !== null && latitude !== "";
-    const hasLong = longitude !== undefined && longitude !== null && longitude !== "";
-
-    if (hasLat !== hasLong) {
-      return NextResponse.json(
-        { error: "Koordinat Latitude dan Longitude harus diisi berpasangan atau keduanya dikosongkan." },
-        { status: 400 }
-      );
-    }
-
-    if (hasLat && hasLong) {
-      const latNum = Number(latitude);
-      const longNum = Number(longitude);
-      if (isNaN(latNum) || latNum < -90 || latNum > 90) {
-        return NextResponse.json(
-          { error: "Nilai Latitude harus berada di antara -90 dan 90 derajat." },
-          { status: 400 }
-        );
-      }
-      if (isNaN(longNum) || longNum < -180 || longNum > 180) {
-        return NextResponse.json(
-          { error: "Nilai Longitude harus berada di antara -180 dan 180 derajat." },
-          { status: 400 }
-        );
-      }
-      parsedLat = latNum;
-      parsedLong = longNum;
-    }
 
     // 7. Simpan laporan ke database
     const { data: newReport, error: insertError } = await supabaseAdmin
@@ -318,20 +282,19 @@ export async function POST(request: NextRequest) {
         city_id: targetCityId,
         reporter_name: cleanReporterName,
         reporter_phone: cleanReporterPhone,
-        severity: cleanSeverity,
-        status: cleanStatus,
-        description: cleanDescription,
         address: cleanAddress,
-        latitude: parsedLat,
-        longitude: parsedLong,
+        water_discharge_condition: cleanDischarge,
+        description: cleanDescription,
+        status: "menunggu_verifikasi",
+        severity: "sedang",
       })
       .select()
       .single();
 
     if (insertError || !newReport) {
-      console.error("Gagal menambahkan laporan kekeringan:", insertError);
+      console.error("Gagal menambahkan laporan aduan:", insertError);
       return NextResponse.json(
-        { error: insertError?.message || "Gagal menyimpan laporan kekeringan ke basis data." },
+        { error: insertError?.message || "Gagal menyimpan laporan ke basis data." },
         { status: 500 }
       );
     }
@@ -339,7 +302,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         success: true,
-        message: "Laporan kekeringan (catatan manual WhatsApp) berhasil dicatat ke dalam sistem.",
+        message: "Laporan aduan berhasil dicatat ke dalam sistem dengan status Menunggu Verifikasi.",
         report: newReport,
       },
       { status: 201 }

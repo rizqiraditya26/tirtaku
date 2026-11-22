@@ -426,16 +426,32 @@ Hak di atas harus divalidasi pada server dan RLS. Jangan mengandalkan penyembuny
 
 **Kriteria selesai:** role Superadmin/Admin/Officer dapat mengelola konfigurasi dan memasukkan pengukuran sesuai scope; Driver ditolak pada UI dan endpoint; kondisi dihitung database; ringkasan dan riwayat tampil dari data aktual; tidak ada sensor/dummy; lint, typecheck, dan build lulus.
 
-### Tahap 6 — Modul laporan kekeringan / input WhatsApp manual
+### Tahap 6 — Modul laporan kekeringan / input WhatsApp manual (Disederhanakan untuk Pengujian)
 
-- [x] Form internal mencatat pesan yang diterima petugas melalui WhatsApp.
-- [x] Field yang disimpan hanya: `reporter_name`, `reporter_phone`, `severity`, `status`, `description`, `address`, `latitude`, `longitude`; `city_id` dari server.
-- [x] Jangan menampilkan input kategori/channel/priority/region/attachment sebagai field tersimpan karena belum ada di schema.
-- [x] Buat daftar, filter status/severity, detail, edit.
-- [x] Admin/officer dapat insert/update; delete hanya admin/superadmin. Konfirmasi sebelum menghapus; `distributions.report_id` akan menjadi `NULL`.
-- [x] Label UI harus menyatakan “dicatat manual dari WhatsApp”, bukan “diterima otomatis”.
+- [x] Buat migrasi SQL `supabase/migrations/20261122_simplify_drought_reports_for_testing.sql`:
+  - Menambahkan kolom `water_discharge_condition` (`kecil`, `sedang`, `besar`, NOT NULL default `'sedang'`).
+  - Menyelaraskan status menjadi `menunggu_verifikasi`, `terverifikasi`, `ditolak` (default `'menunggu_verifikasi'`).
+  - Relaksasi `severity` agar tidak wajib pada form pengujian baru (default `'sedang'`).
+- [x] Eksekusi migrasi di Supabase SQL Editor oleh pengguna.
+- [x] Form input laporan pengujian:
+  - Inputan wajib: Nama (`reporter_name`), Nomor Telepon (`reporter_phone`), Alamat Lengkap (`address`), dan Kondisi Debit Air yang keluar (`water_discharge_condition`: `kecil` | `sedang` | `besar`).
+  - Inputan opsional: Deskripsi Laporan (`description`).
+  - Hapus input peta koordinat yang rumit pada form input pengujian.
+- [x] Alur & Aksi Laporan:
+  - Laporan yang dibuat hanya bisa dilihat detailnya melalui modal, kemudian diverifikasi (`terverifikasi`) atau ditolak (`ditolak`).
+  - Dilarang menghapus laporan (aksi delete ditiadakan pada UI dan ditolak 403 pada API).
+  - Status laporan: `menunggu_verifikasi`, `terverifikasi`, dan `ditolak`.
+  - Halaman view digantikan modal dialog langsung pada daftar laporan.
+- [x] Daftar Tabel Laporan:
+  1. Kontak Pelapor (Nama & Nomor Telepon)
+  2. Alamat / Lokasi Aduan
+  3. Kondisi Debit (`kecil`, `sedang`, `besar`)
+  4. Status Verifikasi (`menunggu_verifikasi`, `terverifikasi`, `ditolak`)
+  5. Waktu Dibuat (Format: "Hari ini, [jam] WIB", "Kemarin, [jam] WIB", atau "[tgl] [bln] [thn], [jam] WIB")
+  6. Aksi (Lihat Detail [Modal], Verifikasi, Tolak)
+- [x] Verifikasi build dan lint bebas error.
 
-**Kriteria selesai:** laporan manual tersimpan sesuai kolom aktual, dan keterkaitan laporan ke distribusi berjalan. (Selesai diimplementasikan)
+**Kriteria selesai:** input pengujian laporan berjalan dengan 4 input wajib + 1 opsional, status alur verifikasi (`menunggu_verifikasi`, `terverifikasi`, `ditolak`) berfungsi, dan kolom tabel laporan sesuai spesifikasi pengujian.
 
 ### Tahap 7 — Modul armada dan pemilihan driver
 

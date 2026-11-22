@@ -436,23 +436,59 @@ export interface WaterSourceStatusHistory {
 }
 
 export type DroughtReportSeverity = "rendah" | "sedang" | "tinggi" | "darurat";
-export type DroughtReportStatus = "menunggu" | "diverifikasi" | "ditangani" | "selesai";
+export type WaterDischargeCondition = "kecil" | "sedang" | "besar";
+export type DroughtReportStatus = "menunggu_verifikasi" | "terverifikasi" | "ditolak";
 
 export interface DroughtReport {
   id: string;
   city_id: string;
   city_name?: string;
-  reporter_name?: string | null;
-  reporter_phone?: string | null;
-  severity: DroughtReportSeverity;
-  status: DroughtReportStatus;
+  reporter_name: string;
+  reporter_phone: string;
+  address: string;
+  water_discharge_condition: WaterDischargeCondition;
   description?: string | null;
-  latitude: number | null;
-  longitude: number | null;
-  address?: string | null;
+  status: DroughtReportStatus;
+  severity?: DroughtReportSeverity;
+  latitude?: number | null;
+  longitude?: number | null;
   created_at?: string;
   updated_at?: string;
 }
+
+export const WATER_DISCHARGE_CONDITIONS: {
+  value: WaterDischargeCondition;
+  label: string;
+  description: string;
+  badgeClass: string;
+  bgLightClass: string;
+  textClass: string;
+}[] = [
+  {
+    value: "kecil",
+    label: "Kecil",
+    description: "Debit air yang keluar sangat kecil atau hanya menetes.",
+    badgeClass: "bg-rose-50 text-rose-700 border-rose-200",
+    bgLightClass: "bg-rose-500",
+    textClass: "text-rose-700",
+  },
+  {
+    value: "sedang",
+    label: "Sedang",
+    description: "Debit air mengalir sedang namun terbatas / tidak mencukupi normal.",
+    badgeClass: "bg-amber-50 text-amber-700 border-amber-200",
+    bgLightClass: "bg-amber-500",
+    textClass: "text-amber-700",
+  },
+  {
+    value: "besar",
+    label: "Besar",
+    description: "Debit air yang keluar besar / mencukupi.",
+    badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    bgLightClass: "bg-emerald-500",
+    textClass: "text-emerald-700",
+  },
+];
 
 export const DROUGHT_REPORT_SEVERITIES: {
   value: DroughtReportSeverity;
@@ -505,36 +541,28 @@ export const DROUGHT_REPORT_STATUSES: {
   textClass: string;
 }[] = [
   {
-    value: "menunggu",
-    label: "Menunggu",
-    description: "Laporan aduan baru tercatat dan belum diverifikasi lapangan.",
-    badgeClass: "bg-slate-100 text-slate-700 border-slate-200",
-    bgLightClass: "bg-slate-500",
-    textClass: "text-slate-700",
-  },
-  {
-    value: "diverifikasi",
-    label: "Diverifikasi",
-    description: "Laporan telah diverifikasi kebenarannya oleh petugas lapangan.",
-    badgeClass: "bg-blue-50 text-blue-700 border-blue-200",
-    bgLightClass: "bg-blue-500",
-    textClass: "text-blue-700",
-  },
-  {
-    value: "ditangani",
-    label: "Ditangani",
-    description: "Laporan sedang ditindaklanjuti dalam penugasan distribusi air.",
+    value: "menunggu_verifikasi",
+    label: "Menunggu Verifikasi",
+    description: "Laporan baru masuk dan menunggu pemeriksaan/verifikasi oleh petugas.",
     badgeClass: "bg-amber-50 text-amber-700 border-amber-200",
     bgLightClass: "bg-amber-500",
     textClass: "text-amber-700",
   },
   {
-    value: "selesai",
-    label: "Selesai",
-    description: "Kebutuhan air warga telah terpenuhi melalui distribusi bantuan air.",
+    value: "terverifikasi",
+    label: "Terverifikasi",
+    description: "Laporan telah diverifikasi kebenarannya oleh petugas.",
     badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
     bgLightClass: "bg-emerald-500",
     textClass: "text-emerald-700",
+  },
+  {
+    value: "ditolak",
+    label: "Ditolak",
+    description: "Laporan ditolak setelah peninjauan oleh petugas.",
+    badgeClass: "bg-rose-50 text-rose-700 border-rose-200",
+    bgLightClass: "bg-rose-500",
+    textClass: "text-rose-700",
   },
 ];
 

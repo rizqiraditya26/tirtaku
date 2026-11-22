@@ -348,16 +348,37 @@ Kondisi hasil pengukuran **bukan** status operasional `water_sources.status`. Si
 
 Gunakan `water_source_status_history` untuk menampilkan riwayat perubahan status operasional. Riwayat pembacaan berasal dari `water_source_readings`. Jangan menyamakan kedua jenis riwayat tersebut.
 
-### 5.7 Laporan — `/reports`
+### 5.7 Laporan — `/reports` (Disederhanakan untuk Pengujian)
 
 Akses: superadmin (cakupan nasional), admin, officer. Superadmin memilih kota untuk filter/tulis; admin/officer memakai kota profil.
 
-Nama UI boleh “Laporan WhatsApp & Kekeringan”; nama tabel tetap `drought_reports`.  
-Kolom: pelapor, nomor telepon, alamat, severity, status, tanggal dibuat.  
-Filter: status, severity, pencarian pelapor/alamat/nomor.  
-Form input manual dari WhatsApp: nama (opsional), nomor telepon (opsional), alamat, deskripsi, severity, koordinat opsional. Status awal “Menunggu”.  
-Detail: kontak pelapor, deskripsi, severity, status, alamat, koordinat, waktu dibuat/diubah.  
-Tidak ada upload lampiran, timeline riwayat, kategori, kanal, prioritas, atau wilayah administratif pada versi ini.
+Nama UI: “Laporan Masuk / Aduan Kekeringan”; nama tabel tetap `drought_reports`.  
+Kolom tabel list:
+1. **Kontak Pelapor**: Nama pelapor dan nomor telepon.
+2. **Alamat / Lokasi Aduan**: Alamat lengkap lokasi aduan (+ nama kota untuk superadmin).
+3. **Kondisi Debit**: Debit air yang keluar (`kecil`, `sedang`, `besar`).
+4. **Status Verifikasi**: Status verifikasi saat ini (`menunggu_verifikasi`, `terverifikasi`, `ditolak`).
+5. **Waktu Dibuat**: Tanggal dan jam pembuatan dengan format ramah pengguna ("Hari ini, [jam] WIB", "Kemarin, [jam] WIB", atau "[tgl] [bln] [thn], [jam] WIB").
+6. **Aksi**: Tombol untuk melihat detail laporan via modal serta tombol cepat verifikasi / tolak.
+
+Status laporan:
+- `menunggu_verifikasi` (default saat laporan baru dibuat)
+- `terverifikasi`
+- `ditolak`
+
+Form input laporan pengujian:
+- **Nama Pelapor** (`reporter_name`): Wajib.
+- **Nomor Telepon** (`reporter_phone`): Wajib.
+- **Alamat Lengkap** (`address`): Wajib.
+- **Kondisi Debit Air** (`water_discharge_condition`): Pilihan `kecil`, `sedang`, `besar` (Wajib).
+- **Deskripsi Laporan** (`description`): Catatan detail/keluhan tambahan (Opsional).
+- *Catatan:* Input koordinat peta ditiadakan pada mode pengujian ini. `severity` otomatis terisi `'sedang'` secara bawaan di database.
+
+Detail & Alur Aksi:
+- Laporan yang dibuat hanya bisa dilihat detailnya melalui **Modal Dialog** kemudian diverifikasi (mengubah status menjadi `terverifikasi`) atau ditolak (mengubah status menjadi `ditolak`).
+- Laporan **dilarang dihapus** (tidak ada aksi hapus laporan).
+- Tidak ada form edit rumit pada versi pengujian ini.
+- Tidak ada upload lampiran, timeline riwayat, kategori, kanal, atau prioritas pada versi ini.
 
 ### 5.8 Armada — `/fleets`
 

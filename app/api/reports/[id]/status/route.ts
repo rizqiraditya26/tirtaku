@@ -8,15 +8,14 @@ interface RouteContext {
 }
 
 const VALID_STATUSES: DroughtReportStatus[] = [
-  "menunggu",
-  "diverifikasi",
-  "ditangani",
-  "selesai",
+  "menunggu_verifikasi",
+  "terverifikasi",
+  "ditolak",
 ];
 
 /**
  * POST /api/reports/[id]/status
- * Pengubahan cepat status laporan kekeringan (misal Verifikasi Langsung oleh petugas).
+ * Pengubahan cepat status laporan kekeringan (Verifikasi / Tolak oleh petugas).
  */
 export async function POST(
   request: NextRequest,
@@ -59,7 +58,7 @@ export async function POST(
 
     if (!newStatus || !VALID_STATUSES.includes(newStatus as DroughtReportStatus)) {
       return NextResponse.json(
-        { error: "Status laporan tidak valid. Pilihan: menunggu, diverifikasi, ditangani, selesai." },
+        { error: "Status laporan tidak valid. Pilihan: menunggu_verifikasi, terverifikasi, ditolak." },
         { status: 400 }
       );
     }
@@ -80,9 +79,16 @@ export async function POST(
       );
     }
 
+    const labelStatus =
+      newStatus === "terverifikasi"
+        ? "Terverifikasi"
+        : newStatus === "ditolak"
+        ? "Ditolak"
+        : "Menunggu Verifikasi";
+
     return NextResponse.json({
       success: true,
-      message: `Status laporan kekeringan berhasil diubah menjadi "${newStatus}".`,
+      message: `Status laporan aduan berhasil diubah menjadi "${labelStatus}".`,
       status: newStatus,
     });
   } catch (err) {

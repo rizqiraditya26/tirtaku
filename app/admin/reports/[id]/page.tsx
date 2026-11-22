@@ -1,15 +1,10 @@
 export const instant = false;
 
+import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth/requireRole";
-import { ReportDetailView } from "@/components/reports/ReportDetailView";
 
-interface PageProps {
-  params: Promise<{ id: string }>;
-}
-
-export default async function AdminReportDetailPage({ params }: PageProps) {
+export default async function AdminReportDetailPage() {
   await requireRole("admin");
-  const { id } = await params;
-
-  return <ReportDetailView id={id} role="admin" />;
+  // Halaman view digantikan oleh modal pada daftar laporan
+  redirect("/admin/reports");
 }

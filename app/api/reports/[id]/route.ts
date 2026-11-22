@@ -5,24 +5,23 @@ import type {
   DroughtReport,
   DroughtReportSeverity,
   DroughtReportStatus,
+  WaterDischargeCondition,
 } from "@/types/database";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
 }
 
-const VALID_SEVERITIES: DroughtReportSeverity[] = [
-  "rendah",
-  "sedang",
-  "tinggi",
-  "darurat",
+const VALID_STATUSES: DroughtReportStatus[] = [
+  "menunggu_verifikasi",
+  "terverifikasi",
+  "ditolak",
 ];
 
-const VALID_STATUSES: DroughtReportStatus[] = [
-  "menunggu",
-  "diverifikasi",
-  "ditangani",
-  "selesai",
+const VALID_DISCHARGES: WaterDischargeCondition[] = [
+  "kecil",
+  "sedang",
+  "besar",
 ];
 
 /**
@@ -87,14 +86,15 @@ export async function GET(
     id: rawReport.id,
     city_id: rawReport.city_id,
     city_name: cityName,
-    reporter_name: rawReport.reporter_name || null,
-    reporter_phone: rawReport.reporter_phone || null,
+    reporter_name: rawReport.reporter_name || "-",
+    reporter_phone: rawReport.reporter_phone || "-",
+    address: rawReport.address || "-",
+    water_discharge_condition: (rawReport.water_discharge_condition as WaterDischargeCondition) || "sedang",
     severity: rawReport.severity as DroughtReportSeverity,
-    status: rawReport.status as DroughtReportStatus,
+    status: (rawReport.status as DroughtReportStatus) || "menunggu_verifikasi",
     description: rawReport.description || null,
     latitude: rawReport.latitude !== null ? Number(rawReport.latitude) : null,
     longitude: rawReport.longitude !== null ? Number(rawReport.longitude) : null,
-    address: rawReport.address || null,
     created_at: rawReport.created_at,
     updated_at: rawReport.updated_at,
   };
@@ -109,12 +109,7 @@ export async function GET(
 
 /**
  * PATCH /api/reports/[id]
- * Memperbarui data laporan kekeringan (kontak, alamat, keparahan, status, koordinat).
- *
- * Otorisasi:
- * - Superadmin: seluruh kota.
- * - Admin & Officer: kota penugasan sendiri.
- * - Driver: ditolak 403.
+ * Memperbarui data laporan kekeringan jika diperlukan.
  */
 export async function PATCH(
   request: NextRequest,
@@ -165,18 +160,26 @@ export async function PATCH(
 
     // Nama Pelapor
     if (body.reporter_name !== undefined) {
-      updatePayload.reporter_name =
-        typeof body.reporter_name === "string" && body.reporter_name.trim().length > 0
-          ? body.reporter_name.trim()
-          : null;
+      const cleanName = typeof body.reporter_name === "string" ? body.reporter_name.trim() : "";
+      if (!cleanName) {
+        return NextResponse.json(
+          { error: "Nama pelapor wajib diisi." },
+          { status: 400 }
+        );
+      }
+      updatePayload.reporter_name = cleanName;
     }
 
     // Nomor Telepon Pelapor
     if (body.reporter_phone !== undefined) {
-      updatePayload.reporter_phone =
-        typeof body.reporter_phone === "string" && body.reporter_phone.trim().length > 0
-          ? body.reporter_phone.trim()
-          : null;
+      const cleanPhone = typeof body.reporter_phone === "string" ? body.reporter_phone.trim() : "";
+      if (!cleanPhone) {
+        return NextResponse.json(
+          { error: "Nomor telepon pelapor wajib diisi." },
+          { status: 400 }
+        );
+      }
+      updatePayload.reporter_phone = cleanPhone;
     }
 
     // Alamat
@@ -191,6 +194,18 @@ export async function PATCH(
       updatePayload.address = cleanAddr;
     }
 
+    // Kondisi Debit Air
+    if (body.water_discharge_condition !== undefined) {
+      const cleanDischarge = (body.water_discharge_condition || "").trim().toLowerCase() as WaterDischargeCondition;
+      if (!VALID_DISCHARGES.includes(cleanDischarge)) {
+        return NextResponse.json(
+          { error: "Kondisi debit air tidak valid. Pilihan: kecil, sedang, besar." },
+          { status: 400 }
+        );
+      }
+      updatePayload.water_discharge_condition = cleanDischarge;
+    }
+
     // Deskripsi
     if (body.description !== undefined) {
       updatePayload.description =
@@ -199,64 +214,15 @@ export async function PATCH(
           : null;
     }
 
-    // Severity
-    if (body.severity !== undefined) {
-      if (!VALID_SEVERITIES.includes(body.severity)) {
-        return NextResponse.json(
-          { error: "Tingkat keparahan tidak valid. Pilihan: rendah, sedang, tinggi, darurat." },
-          { status: 400 }
-        );
-      }
-      updatePayload.severity = body.severity;
-    }
-
     // Status
     if (body.status !== undefined) {
       if (!VALID_STATUSES.includes(body.status)) {
         return NextResponse.json(
-          { error: "Status laporan tidak valid. Pilihan: menunggu, diverifikasi, ditangani, selesai." },
+          { error: "Status laporan tidak valid. Pilihan: menunggu_verifikasi, terverifikasi, ditolak." },
           { status: 400 }
         );
       }
       updatePayload.status = body.status;
-    }
-
-    // Koordinat
-    if (body.latitude !== undefined || body.longitude !== undefined) {
-      const latVal = body.latitude;
-      const longVal = body.longitude;
-
-      const hasLat = latVal !== null && latVal !== undefined && latVal !== "";
-      const hasLong = longVal !== null && longVal !== undefined && longVal !== "";
-
-      if (hasLat !== hasLong) {
-        return NextResponse.json(
-          { error: "Koordinat Latitude dan Longitude harus diisi berpasangan atau keduanya dikosongkan." },
-          { status: 400 }
-        );
-      }
-
-      if (hasLat && hasLong) {
-        const latNum = Number(latVal);
-        const longNum = Number(longVal);
-        if (isNaN(latNum) || latNum < -90 || latNum > 90) {
-          return NextResponse.json(
-            { error: "Nilai Latitude harus berada di antara -90 dan 90 derajat." },
-            { status: 400 }
-          );
-        }
-        if (isNaN(longNum) || longNum < -180 || longNum > 180) {
-          return NextResponse.json(
-            { error: "Nilai Longitude harus berada di antara -180 dan 180 derajat." },
-            { status: 400 }
-          );
-        }
-        updatePayload.latitude = latNum;
-        updatePayload.longitude = longNum;
-      } else {
-        updatePayload.latitude = null;
-        updatePayload.longitude = null;
-      }
     }
 
     updatePayload.updated_at = new Date().toISOString();
@@ -292,72 +258,14 @@ export async function PATCH(
 
 /**
  * DELETE /api/reports/[id]
- * Menghapus laporan kekeringan.
- *
- * Aturan Otorisasi (task.md §4 & §6 Tahap 6):
- * - HANYA Superadmin dan Admin yang diizinkan menghapus.
- * - Officer DITOLAK (403 Forbidden).
- * - Driver DITOLAK (403 Forbidden).
- * - Relasi ke distributions.report_id otomatis menjadi NULL sesuai FK ON DELETE SET NULL.
+ * Laporan dilarang dihapus: laporan hanya dapat dilihat dan diverifikasi.
  */
-export async function DELETE(
-  _request: NextRequest,
-  context: RouteContext
-) {
-  const auth = await verifyOperationalApi();
-  if (!auth.authorized || !auth.user) {
-    return NextResponse.json(
-      { error: auth.errorResponse?.message || "Unauthorized" },
-      { status: auth.errorResponse?.status || 401 }
-    );
-  }
-
-  // Hanya Superadmin dan Admin
-  if (!auth.isSuperadmin && !auth.isAdmin) {
-    return NextResponse.json(
-      { error: "Akses ditolak: Petugas (Officer) tidak berwenang menghapus laporan kekeringan. Hanya Admin dan Superadmin yang dapat menghapus." },
-      { status: 403 }
-    );
-  }
-
-  const { id } = await context.params;
-  const supabaseAdmin = createAdminClient();
-
-  const { data: existing, error: fetchError } = await supabaseAdmin
-    .from("drought_reports")
-    .select("id, city_id")
-    .eq("id", id)
-    .maybeSingle();
-
-  if (fetchError || !existing) {
-    return NextResponse.json(
-      { error: "Laporan kekeringan tidak ditemukan." },
-      { status: 404 }
-    );
-  }
-
-  if (!auth.isSuperadmin && existing.city_id !== auth.cityId) {
-    return NextResponse.json(
-      { error: "Akses ditolak: Anda tidak memiliki wewenang untuk laporan di luar kota Anda." },
-      { status: 403 }
-    );
-  }
-
-  const { error: deleteError } = await supabaseAdmin
-    .from("drought_reports")
-    .delete()
-    .eq("id", id);
-
-  if (deleteError) {
-    console.error("Gagal menghapus laporan kekeringan:", deleteError);
-    return NextResponse.json(
-      { error: deleteError.message || "Gagal menghapus laporan kekeringan dari basis data." },
-      { status: 500 }
-    );
-  }
-
-  return NextResponse.json({
-    success: true,
-    message: "Laporan kekeringan berhasil dihapus dari sistem.",
-  });
+export async function DELETE() {
+  return NextResponse.json(
+    {
+      error:
+        "Laporan aduan tidak diizinkan untuk dihapus. Laporan hanya dapat dilihat dan diverifikasi.",
+    },
+    { status: 403 }
+  );
 }
