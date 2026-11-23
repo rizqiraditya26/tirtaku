@@ -788,6 +788,7 @@ export interface MapPoint {
 export interface CityDashboardStats {
   cityName: string;
   province?: string | null;
+  criticalVillagesCount?: number;
   waterSources: {
     total: number;
     aman: number;

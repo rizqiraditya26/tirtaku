@@ -195,7 +195,7 @@ export default function LeafletMapInner({
         else if (point.status === "sedang") bgClass = "bg-sky-600";
         else bgClass = "bg-emerald-600";
         borderClass = "border-white ring-2 ring-rose-500/40";
-        iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m12 6 1 4 4 1-4 1-1 4-1-4-4-1 4-1z"/></svg>`;
+        iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>`;
       } else {
         // city
         bgClass = "bg-slate-900";
@@ -266,6 +266,14 @@ export default function LeafletMapInner({
 
       marker.on("click", (e) => {
         L.DomEvent.stopPropagation(e);
+        if (mapRef.current) {
+          const currentZ = mapRef.current.getZoom();
+          const targetZoom = Math.max(currentZ, 14);
+          mapRef.current.flyTo([point.latitude, point.longitude], targetZoom, {
+            animate: true,
+            duration: 0.6,
+          });
+        }
         marker.openPopup();
         if (onSelectPointRef.current) {
           onSelectPointRef.current(point);
@@ -295,9 +303,11 @@ export default function LeafletMapInner({
     if (!focusedPointId || !mapRef.current) return;
     const marker = markerMapRef.current.get(focusedPointId);
     if (marker) {
+      const latLng = marker.getLatLng();
+      const currentZ = mapRef.current.getZoom();
+      const targetZoom = Math.max(currentZ, 14);
+      mapRef.current.flyTo(latLng, targetZoom, { animate: true, duration: 0.6 });
       if (!marker.isPopupOpen()) {
-        const latLng = marker.getLatLng();
-        mapRef.current.panTo(latLng, { animate: true });
         marker.openPopup();
       }
     }

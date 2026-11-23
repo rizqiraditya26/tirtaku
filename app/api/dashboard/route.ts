@@ -54,6 +54,7 @@ export async function GET(request: NextRequest) {
       fleetsRes,
       distributionsRes,
       driversRes,
+      predictionsRes,
     ] = await Promise.all([
       // 1. Sumber Air (aktif, belum dihapus)
       supabaseAdmin
@@ -96,6 +97,13 @@ export async function GET(request: NextRequest) {
         .select("id, full_name")
         .eq("city_id", targetCityId)
         .eq("role", "driver"),
+
+      // 7. Prediksi Risiko Kekeringan Desa / Kelurahan
+      supabaseAdmin
+        .from("drought_predictions")
+        .select("id, village_name, district_name, risk_level, probability_7d, days_without_rain")
+        .eq("city_id", targetCityId)
+        .is("deleted_at", null),
     ]);
 
     const waterSources = sourcesRes.data || [];
@@ -104,6 +112,15 @@ export async function GET(request: NextRequest) {
     const fleets = fleetsRes.data || [];
     const distributions = distributionsRes.data || [];
     const drivers = driversRes.data || [];
+    const rawPredictions = predictionsRes?.data || [];
+
+    const criticalPredictions = rawPredictions.filter(
+      (p) =>
+        p.risk_level === "darurat" ||
+        p.risk_level === "tinggi" ||
+        Number(p.probability_7d || 0) >= 60
+    );
+    const criticalVillagesCount = criticalPredictions.length;
 
     const driverMap = new Map(drivers.map((d) => [d.id, d.full_name]));
     const fleetMap = new Map(fleets.map((f) => [f.id, f.plate_number]));
@@ -263,6 +280,7 @@ export async function GET(request: NextRequest) {
     const stats: CityDashboardStats = {
       cityName,
       province,
+      criticalVillagesCount,
       waterSources: wsMetrics,
       droughtReports: drMetrics,
       fleets: flMetrics,
