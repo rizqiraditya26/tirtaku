@@ -117,7 +117,7 @@ export async function GET(request: NextRequest) {
     // Query Sumber Air
     let wsQuery = supabaseAdmin
       .from("water_sources")
-      .select("id, name, type, status, latitude, longitude, address, city_id, capacity_liter, current_volume_liter")
+      .select("id, name, raw_water_source, status, latitude, longitude, address, city_id, capacity_liter, current_volume_liter")
       .is("deleted_at", null);
     if (targetCityId) wsQuery = wsQuery.eq("city_id", targetCityId);
 
@@ -156,11 +156,14 @@ export async function GET(request: NextRequest) {
     // 1. Tambahkan Sumber Air yang memiliki koordinat valid
     (wsRes.data || []).forEach((ws) => {
       if (isValidCoord(ws.latitude, ws.longitude)) {
+        const wsRow = ws as Record<string, unknown>;
+        const sourceRaw = String(wsRow.raw_water_source || wsRow.type || "air_permukaan");
+        const sourceLabel = sourceRaw.replace("_", " ").toUpperCase();
         points.push({
           id: ws.id,
           type: "water_source",
           title: ws.name,
-          subtitle: `${ws.type.replace("_", " ").toUpperCase()} • Kapasitas: ${(
+          subtitle: `${sourceLabel} • Kapasitas: ${(
             ws.capacity_liter || 0
           ).toLocaleString("id-ID")} L`,
           latitude: Number(ws.latitude),
@@ -169,7 +172,8 @@ export async function GET(request: NextRequest) {
           cityName: cityMap.get(ws.city_id) || "Kota",
           detailUrl: `${basePath}/water-sources/${ws.id}`,
           meta: {
-            type: ws.type,
+            type: sourceRaw,
+            raw_water_source: sourceRaw,
             address: ws.address,
             volume: ws.current_volume_liter,
           },

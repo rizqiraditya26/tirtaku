@@ -58,7 +58,7 @@ export async function GET(request: NextRequest) {
       // 1. Sumber Air (aktif, belum dihapus)
       supabaseAdmin
         .from("water_sources")
-        .select("id, name, type, status, verification_status, deleted_at")
+        .select("id, name, raw_water_source, status, verification_status, deleted_at")
         .eq("city_id", targetCityId)
         .is("deleted_at", null),
 
@@ -239,7 +239,8 @@ export async function GET(request: NextRequest) {
       .map((ws) => ({
         id: ws.id,
         name: ws.name,
-        type: ws.type,
+        raw_water_source: ws.raw_water_source || "air_permukaan",
+        type: ws.raw_water_source || "air_permukaan",
         status: ws.status,
         overall_condition: conditionMap.get(ws.id) || "belum_diketahui",
       }));

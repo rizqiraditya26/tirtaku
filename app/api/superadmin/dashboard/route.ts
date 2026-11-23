@@ -146,7 +146,8 @@ export async function GET() {
     id: string;
     city_id: string;
     name: string;
-    type: string;
+    raw_water_source?: string;
+    type?: string;
     status: string;
     latitude: number;
     longitude: number;
@@ -290,11 +291,13 @@ export async function GET() {
   // Titik Sumber Air (hanya koordinat valid)
   waterSourcesList.forEach((ws) => {
     if (isValidCoord(ws.latitude, ws.longitude)) {
+      const sourceRaw = ws.raw_water_source || ws.type || "air_permukaan";
+      const sourceLabel = sourceRaw.replace("_", " ").toUpperCase();
       mapPoints.push({
         id: ws.id,
         type: "water_source",
         title: ws.name,
-        subtitle: `${ws.type.replace("_", " ").toUpperCase()} • Kapasitas: ${(
+        subtitle: `${sourceLabel} • Kapasitas: ${(
           ws.capacity_liter || 0
         ).toLocaleString("id-ID")} L`,
         latitude: Number(ws.latitude),
@@ -303,7 +306,8 @@ export async function GET() {
         cityName: cityMap.get(ws.city_id) || "Kota Semarang",
         detailUrl: `/superadmin/water-sources/${ws.id}`,
         meta: {
-          type: ws.type,
+          type: sourceRaw,
+          raw_water_source: sourceRaw,
           address: ws.address,
           volume: ws.current_volume_liter,
         },
