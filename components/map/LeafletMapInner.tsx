@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import L from "leaflet";
+import L from "@/lib/leaflet-safe";
 import "leaflet/dist/leaflet.css";
 import type { MapPoint } from "@/types/database";
 
@@ -94,6 +94,8 @@ export default function LeafletMapInner({
       clearTimeout(timer);
       if (mapRef.current) {
         try {
+          mapRef.current.stop();
+          mapRef.current.closePopup();
           mapRef.current.remove();
         } catch {
           // ignore
@@ -147,6 +149,15 @@ export default function LeafletMapInner({
     markerMapRef.current.clear();
 
     points.forEach((point) => {
+      if (
+        typeof point.latitude !== "number" ||
+        typeof point.longitude !== "number" ||
+        isNaN(point.latitude) ||
+        isNaN(point.longitude)
+      ) {
+        return;
+      }
+
       let bgClass = "bg-blue-600";
       let borderClass = "border-white ring-2 ring-blue-500/30";
       let iconSvg = "";

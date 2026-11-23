@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useMemo } from "react";
-import L from "leaflet";
+import L from "@/lib/leaflet-safe";
 import "leaflet/dist/leaflet.css";
 import {
   Droplets,
@@ -96,6 +96,8 @@ export function NationalMap({
       clearTimeout(timer);
       if (mapInstanceRef.current) {
         try {
+          mapInstanceRef.current.stop();
+          mapInstanceRef.current.closePopup();
           mapInstanceRef.current.remove();
         } catch {
           // ignore
@@ -115,6 +117,15 @@ export function NationalMap({
     markersLayer.clearLayers();
 
     filteredPoints.forEach((point) => {
+      if (
+        typeof point.latitude !== "number" ||
+        typeof point.longitude !== "number" ||
+        isNaN(point.latitude) ||
+        isNaN(point.longitude)
+      ) {
+        return;
+      }
+
       // Icon builder berbasis HTML DivIcon kustom
       let bgClass = "bg-blue-600";
       let borderClass = "border-blue-200";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import L from "leaflet";
+import L from "@/lib/leaflet-safe";
 import "leaflet/dist/leaflet.css";
 
 interface WaterSourceMiniMapProps {
@@ -25,6 +25,18 @@ export function WaterSourceMiniMap({
   useEffect(() => {
     if (!mapContainerRef.current) return;
     if (mapInstanceRef.current) return;
+    if (
+      typeof latitude !== "number" ||
+      typeof longitude !== "number" ||
+      isNaN(latitude) ||
+      isNaN(longitude) ||
+      latitude < -90 ||
+      latitude > 90 ||
+      longitude < -180 ||
+      longitude > 180
+    ) {
+      return;
+    }
 
     // Inisialisasi peta Leaflet terfokus ke titik koordinat
     const map = L.map(mapContainerRef.current, {
@@ -83,11 +95,19 @@ export function WaterSourceMiniMap({
       </div>
     `;
 
-    marker.bindPopup(popupContent).openPopup();
+    marker.bindPopup(popupContent, { autoPan: false }).openPopup();
     mapInstanceRef.current = map;
 
     return () => {
-      map.remove();
+      if (map) {
+        try {
+          map.stop();
+          map.closePopup();
+          map.remove();
+        } catch {
+          // ignore
+        }
+      }
       mapInstanceRef.current = null;
     };
   }, [latitude, longitude, name, cityName, statusLabel]);
