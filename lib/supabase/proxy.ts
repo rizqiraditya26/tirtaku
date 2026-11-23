@@ -2,6 +2,12 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 export async function updateSession(request: NextRequest) {
+  // Jika ini adalah prefetch internal Next.js router, lewati getClaims jaringan
+  // karena prefetch hanya mengambil payload navigasi dan sesi sudah divalidasi.
+  const isPrefetch =
+    request.headers.get("next-router-prefetch") === "1" ||
+    request.headers.get("purpose") === "prefetch";
+
   let supabaseResponse = NextResponse.next({
     request,
   });
@@ -34,10 +40,10 @@ export async function updateSession(request: NextRequest) {
     }
   );
 
-  // Jangan jalankan kode apa pun antara createServerClient dan supabase.auth.getClaims().
-  // Memanggil getClaims() akan memvalidasi token dan memperbarui sesi (refresh token)
-  // jika telah kedaluwarsa sesuai rekomendasi Supabase SSR.
-  await supabase.auth.getClaims();
+  // Jangan jalankan pembaruan sesi jaringan saat prefetch router
+  if (!isPrefetch) {
+    await supabase.auth.getClaims();
+  }
 
   // PENTING: Objek supabaseResponse harus dikembalikan apa adanya agar cookie tersimpan.
   return supabaseResponse;
