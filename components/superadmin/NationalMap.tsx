@@ -13,6 +13,12 @@ import {
 } from "lucide-react";
 import type { MapPoint, MapPointType, City } from "@/types/database";
 
+// Batas teritorial kedaulatan Indonesia (South-West to North-East)
+const INDONESIA_BOUNDS: [[number, number], [number, number]] = [
+  [-11.8, 94.5], // Barat Daya: Samudra Hindia / Rote Ndao
+  [6.5, 141.5],  // Timur Laut: Laut Sulawesi / Sabang / Merauke
+];
+
 interface NationalMapProps {
   points: MapPoint[];
   cities: City[];
@@ -53,12 +59,14 @@ export function NationalMap({
     if (!mapContainerRef.current) return;
     if (mapInstanceRef.current) return;
 
-    // Koordinat pusat Indonesia: [-2.5489, 118.0149], zoom 5
+    // Koordinat pusat Indonesia: [-2.5489, 118.0149], zoom 5 (terkunci di wilayah Indonesia)
     const map = L.map(mapContainerRef.current, {
       center: [-3.0, 118.0],
       zoom: 5,
       minZoom: 4,
       maxZoom: 18,
+      maxBounds: INDONESIA_BOUNDS,
+      maxBoundsViscosity: 1.0,
       zoomControl: false,
     });
 
@@ -78,13 +86,22 @@ export function NationalMap({
     markersLayerRef.current = markersLayer;
 
     // Perbaiki ukuran jika kontainer berubah
-    setTimeout(() => {
-      map.invalidateSize();
+    const timer = setTimeout(() => {
+      if (mapInstanceRef.current && (mapInstanceRef.current as unknown as { _leaflet_id?: number })._leaflet_id) {
+        mapInstanceRef.current.invalidateSize();
+      }
     }, 250);
 
     return () => {
-      map.remove();
-      mapInstanceRef.current = null;
+      clearTimeout(timer);
+      if (mapInstanceRef.current) {
+        try {
+          mapInstanceRef.current.remove();
+        } catch {
+          // ignore
+        }
+        mapInstanceRef.current = null;
+      }
       markersLayerRef.current = null;
     };
   }, []);
@@ -116,13 +133,30 @@ export function NationalMap({
         else bgClass = "bg-rose-600";
         borderClass = "border-white ring-2 ring-red-500/30";
         iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`;
-      } else {
-        // distribution
+      } else if (point.type === "fleet_base") {
+        if (point.status === "tersedia") bgClass = "bg-indigo-600";
+        else if (point.status === "bertugas") bgClass = "bg-blue-600";
+        else bgClass = "bg-slate-600";
+        borderClass = "border-white ring-2 ring-indigo-500/30";
+        iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18.5" r="2.5"/><circle cx="7" cy="18.5" r="2.5"/></svg>`;
+      } else if (point.type === "distribution") {
         if (point.status === "selesai") bgClass = "bg-emerald-600";
         else if (point.status === "proses") bgClass = "bg-purple-600";
         else bgClass = "bg-sky-600";
         borderClass = "border-white ring-2 ring-purple-500/30";
         iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18.5" r="2.5"/><circle cx="7" cy="18.5" r="2.5"/></svg>`;
+      } else if (point.type === "drought_prediction") {
+        if (point.status === "darurat") bgClass = "bg-rose-600";
+        else if (point.status === "tinggi") bgClass = "bg-amber-600";
+        else if (point.status === "sedang") bgClass = "bg-sky-600";
+        else bgClass = "bg-emerald-600";
+        borderClass = "border-white ring-2 ring-rose-500/40";
+        iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m12 6 1 4 4 1-4 1-1 4-1-4-4-1 4-1z"/></svg>`;
+      } else {
+        // city
+        bgClass = "bg-slate-900";
+        borderClass = "border-amber-400 ring-2 ring-amber-500/40";
+        iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></svg>`;
       }
 
       const customIcon = L.divIcon({
@@ -151,7 +185,13 @@ export function NationalMap({
           ? "Sumber Air"
           : point.type === "drought_report"
           ? "Laporan Kekeringan"
-          : "Distribusi Air";
+          : point.type === "fleet_base"
+          ? "Pangkalan Armada"
+          : point.type === "distribution"
+          ? "Distribusi Air"
+          : point.type === "drought_prediction"
+          ? "Prediksi Kekeringan"
+          : "Wilayah Kota";
 
       const popupHtml = `
         <div style="font-family: inherit; font-size: 12px; line-height: 1.4; min-width: 200px;">
@@ -174,20 +214,47 @@ export function NationalMap({
     });
   }, [filteredPoints]);
 
-  // Efek zoom otomatis jika effectiveCityId berubah dari luar
+  // Efek zoom dan penyesuaian batasan jika effectiveCityId berubah
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map) return;
 
     if (effectiveCityId === "all") {
-      map.flyTo([-3.0, 118.0], 5, { duration: 1.5 });
+      map.setMaxBounds(INDONESIA_BOUNDS);
+      map.setMinZoom(4);
+      map.flyTo([-3.0, 118.0], 5, { duration: 1.2 });
     } else {
       const city = cities.find((c) => c.id === effectiveCityId);
-      if (city && city.latitude && city.longitude) {
-        map.flyTo([city.latitude, city.longitude], 12, { duration: 1.5 });
+      if (city) {
+        const cityLat = city.latitude ? Number(city.latitude) : -6.9932;
+        const cityLng = city.longitude ? Number(city.longitude) : 110.4203;
+
+        // Ambil titik-titik di kota tersebut untuk menentukan bounds yang akurat
+        const cityPoints = points.filter(
+          (p) => p.cityName.toLowerCase() === city.name.toLowerCase()
+        );
+        const lats = [cityLat, ...cityPoints.map((p) => p.latitude)];
+        const lngs = [cityLng, ...cityPoints.map((p) => p.longitude)];
+
+        const minLat = Math.min(...lats);
+        const maxLat = Math.max(...lats);
+        const minLng = Math.min(...lngs);
+        const maxLng = Math.max(...lngs);
+
+        const deltaLat = Math.max((maxLat - minLat) * 0.35, 0.15);
+        const deltaLng = Math.max((maxLng - minLng) * 0.35, 0.18);
+
+        const cityBounds: [[number, number], [number, number]] = [
+          [minLat - deltaLat, minLng - deltaLng],
+          [maxLat + deltaLat, maxLng + deltaLng],
+        ];
+
+        map.setMaxBounds(cityBounds);
+        map.setMinZoom(10);
+        map.fitBounds(cityBounds, { padding: [20, 20], maxZoom: 13 });
       }
     }
-  }, [effectiveCityId, cities]);
+  }, [effectiveCityId, cities, points]);
 
   // Fungsi Zoom ke Kota
   function handleSelectCity(cityId: string) {
@@ -207,6 +274,8 @@ export function NationalMap({
     }
     setSelectedType("all");
     if (mapInstanceRef.current) {
+      mapInstanceRef.current.setMaxBounds(INDONESIA_BOUNDS);
+      mapInstanceRef.current.setMinZoom(4);
       mapInstanceRef.current.flyTo([-3.0, 118.0], 5, { duration: 1.2 });
     }
   }
@@ -260,17 +329,17 @@ export function NationalMap({
           </button>
 
           <button
-            onClick={() => setSelectedType("distribution")}
+            onClick={() => setSelectedType("fleet_base")}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all shrink-0 ${
-              selectedType === "distribution"
-                ? "bg-purple-600 text-white shadow-xs"
-                : "bg-purple-50 text-purple-700 hover:bg-purple-100"
+              selectedType === "fleet_base"
+                ? "bg-indigo-600 text-white shadow-xs"
+                : "bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
             }`}
           >
             <Truck className="w-3.5 h-3.5" />
             <span>
-              Distribusi (
-              {points.filter((p) => p.type === "distribution").length})
+              Pangkalan Armada (
+              {points.filter((p) => p.type === "fleet_base").length})
             </span>
           </button>
         </div>

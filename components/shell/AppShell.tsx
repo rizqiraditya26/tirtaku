@@ -170,18 +170,16 @@ export function AppShell({ user, children }: AppShellProps) {
               description: "Pemantauan distribusi",
             },
             {
-              label: "Peta Sebaran",
+              label: "Peta Prediksi Kekeringan",
               href: "/superadmin/map",
               icon: Map,
-              description: "Peta spasial nasional",
-              badge: "Tahap 7",
+              description: "Prediksi risiko 7, 14, 21 hari",
             },
             {
               label: "Analitik",
               href: "/superadmin/analytics",
               icon: BarChart3,
               description: "Statistik & ringkasan",
-              badge: "Tahap 7",
             },
           ],
         },
@@ -240,18 +238,16 @@ export function AppShell({ user, children }: AppShellProps) {
               description: "Jadwal & tugas distribusi",
             },
             {
-              label: "Peta Operasional",
+              label: "Peta Prediksi Kekeringan",
               href: "/admin/map",
               icon: Map,
-              description: "Sebaran titik operasional",
-              badge: "Tahap 7",
+              description: "Prakiraan risiko 7, 14, 21 hari",
             },
             {
               label: "Analitik",
               href: "/admin/analytics",
               icon: BarChart3,
               description: "Ringkasan data kota",
-              badge: "Tahap 7",
             },
           ],
         },
@@ -299,11 +295,16 @@ export function AppShell({ user, children }: AppShellProps) {
               description: "Pengawasan distribusi",
             },
             {
-              label: "Peta Operasional",
+              label: "Peta Prediksi Kekeringan",
               href: "/officer/map",
               icon: Map,
-              description: "Peta sebaran kota",
-              badge: "Tahap 7",
+              description: "Prakiraan risiko 7, 14, 21 hari",
+            },
+            {
+              label: "Analitik",
+              href: "/officer/analytics",
+              icon: BarChart3,
+              description: "Statistik & data kota",
             },
           ],
         },
@@ -342,6 +343,9 @@ export function AppShell({ user, children }: AppShellProps) {
     if (pathname.includes("/superadmin/users/") && pathname.endsWith("/edit")) return "Edit Pengguna";
     if (pathname.startsWith("/superadmin/users")) return "Manajemen Pengguna";
     if (pathname === "/admin") return "Dashboard Kota";
+    if (pathname === "/officer") return "Dashboard Petugas";
+    if (pathname.includes("/map")) return "Peta Prediksi Risiko Kekeringan";
+    if (pathname.includes("/analytics")) return "Analitik & Statistik";
     if (pathname === "/admin/users/new") return "Tambah Pengguna";
     if (pathname.includes("/admin/users/") && pathname.endsWith("/edit")) return "Edit Pengguna";
     if (pathname.includes("/reports/new")) return "Catat Laporan Baru";

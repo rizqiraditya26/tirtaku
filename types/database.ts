@@ -732,7 +732,39 @@ export interface CityOperationalSummary {
   totalActualVolume: number;
 }
 
-export type MapPointType = "water_source" | "drought_report" | "distribution";
+export type MapPointType = "city" | "water_source" | "drought_report" | "distribution" | "fleet_base" | "drought_prediction";
+
+export type DroughtRiskLevel = "rendah" | "sedang" | "tinggi" | "darurat";
+
+export interface DroughtPrediction {
+  id: string;
+  city_id: string;
+  city_name?: string;
+  village_name: string;
+  district_name?: string | null;
+  water_source_dependency: string;
+  latitude: number;
+  longitude: number;
+  days_without_rain: number;
+  citizen_reports_count: number;
+  rainfall_anomaly_percent: number;
+  shallow_well_dependency_percent: number;
+  probability_7d: number;
+  probability_14d: number;
+  probability_21d: number;
+  factor_hth_percent: number;
+  factor_reports_percent: number;
+  factor_dependency_percent: number;
+  factor_rainfall_anomaly_percent: number;
+  risk_level: DroughtRiskLevel;
+  model_name: string;
+  pr_auc: number;
+  notes?: string | null;
+  created_by?: string | null;
+  created_at?: string;
+  updated_at?: string;
+  deleted_at?: string | null;
+}
 
 export interface MapPoint {
   id: string;
@@ -745,4 +777,96 @@ export interface MapPoint {
   cityName: string;
   detailUrl?: string;
   meta: Record<string, string | number | null | undefined>;
+}
+
+export interface CityDashboardStats {
+  cityName: string;
+  province?: string | null;
+  waterSources: {
+    total: number;
+    aman: number;
+    waspada: number;
+    kritis: number;
+    menunggu_verifikasi: number;
+    measurementCondition: {
+      normal: number;
+      waspada: number;
+      kritis: number;
+      belum_diketahui: number;
+    };
+  };
+  droughtReports: {
+    total: number;
+    menunggu: number;
+    diverifikasi: number;
+    ditangani: number;
+    selesai: number;
+    severity: {
+      darurat: number;
+      tinggi: number;
+      sedang: number;
+      rendah: number;
+    };
+  };
+  fleets: {
+    total: number;
+    tersedia: number;
+    bertugas: number;
+    pemeliharaan: number;
+  };
+  distributions: {
+    total: number;
+    dijadwalkan: number;
+    proses: number;
+    selesai: number;
+    dibatalkan: number;
+    totalPlannedVolume: number;
+    totalActualVolume: number;
+  };
+  recentReports: Array<{
+    id: string;
+    reporter_name: string;
+    address: string;
+    severity: string;
+    status: string;
+    created_at: string;
+  }>;
+  attentionWaterSources: Array<{
+    id: string;
+    name: string;
+    type: string;
+    status: string;
+    overall_condition?: string;
+  }>;
+  activeDistributions: Array<{
+    id: string;
+    target_name: string;
+    target_address: string | null;
+    scheduled_date: string;
+    status: string;
+    driver_name: string | null;
+    fleet_plate_number: string | null;
+    volume_liter: number;
+  }>;
+}
+
+export interface AnalyticsData {
+  cityName?: string;
+  isNational?: boolean;
+  reportsTrend: Array<{ date: string; count: number }>;
+  distributionsTrend: Array<{
+    date: string;
+    dijadwalkan: number;
+    proses: number;
+    selesai: number;
+    dibatalkan: number;
+  }>;
+  waterSourcesComposition: {
+    status: { aman: number; waspada: number; kritis: number; menunggu_verifikasi: number };
+    condition: { normal: number; waspada: number; kritis: number; belum_diketahui: number };
+  };
+  fleetsComposition: { tersedia: number; bertugas: number; pemeliharaan: number };
+  reportsSeverityComposition: { darurat: number; tinggi: number; sedang: number; rendah: number };
+  distributionsStatusComposition: { dijadwalkan: number; proses: number; selesai: number; dibatalkan: number };
+  volumeComparison: { planned: number; actual: number };
 }

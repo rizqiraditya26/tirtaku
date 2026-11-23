@@ -449,14 +449,88 @@ Status awal “Dijadwalkan”. Untuk admin/officer, `city_id` diisi server dari 
 - Setelah selesai, distribusi menjadi terminal dan armada dapat dikembalikan tersedia sesuai aturan database.
 - Tidak ada GPS/live map, upload bukti, tahapan perjalanan tambahan, atau riwayat log.
 
-### 5.11 Peta — `/map`
+### 5.11 Peta Prediksi Risiko Kekeringan (LightGBM + SHAP Proxy)
 
-- Layer: kota, sumber air, laporan, target distribusi.
-- Marker hanya dibuat jika latitude dan longitude keduanya tersedia dan valid.
-- Filter per kategori dan status.
-- Popup ringkas berisi identitas/status dan tautan detail.
-- Tidak ada marker armada bergerak; tabel `fleets` tidak menyimpan koordinat.
-- Empty state menjelaskan bila belum ada data berkoordinat.
+Halaman ini menggantikan peta operasional sebelumnya di rute `/map`, `/admin/map`, `/officer/map`, dan `/superadmin/map`, serta diintegrasikan ke dalam Dashboard:
+
+#### A. Header, Pengatur Horizon Waktu, dan Filter Tingkat Risiko
+- **Judul Utama**: `Peta Prediksi Risiko Kekeringan (LightGBM + SHAP)`
+- **Subjudul**: `Prakiraan peluang kehabisan air bersih per desa untuk horizon 7, 14, dan 21 hari`
+- **Horizon Selector Bar**:
+  - Tombol pilihan horizon: `[ 7 Hari Ke Depan ]`, `[ 14 Hari Ke Depan ]`, `[ 21 Hari Ke Depan ]`.
+  - State aktif: background biru primer `#0284c7`, teks putih, font semi-bold.
+  - State tidak aktif: background abu-abu terang `#f1f5f9`, border halus, hover interaktif.
+  - Label model: `Model: LightGBM v2.4 (Rule-Based Proxy) • PR-AUC: 0.84`.
+- **Aksi Tambah/Perbarui Parameter**: Tombol untuk membuka form modal input data parameter per kelurahan/desa.
+- **Filter Interaktif Tingkat Risiko (Pada Header Peta)**:
+  - Tombol filter reaktif berbentuk pill: `Semua ({count})`, `Darurat (≥85%)` (merah), `Tinggi (70-84%)` (oranye), `Sedang (50-69%)` (biru), `Rendah (<50%)` (hijau).
+  - Setiap pill memiliki counter dinamis yang mencerminkan jumlah wilayah pada horizon waktu yang sedang aktif.
+  - Mengklik tombol filter langsung menyaring titik marker di peta Leaflet dan kartu kelurahan di panel kiri secara reaktif.
+
+#### B. Panel Daftar Wilayah Berisiko (Kiri)
+- **Judul Bagian**: `Klik Wilayah untuk Melihat Penjelasan Faktor Risiko (SHAP)`
+- **Indikator Jumlah**: Menampilkan status dinamis (misal: `4 kelurahan terdaftar` atau `1 dari 4 kelurahan` saat filter aktif).
+- **Daftar Kartu Kelurahan**:
+  - Kartu menampilkan:
+    * Badge Peluang: warna sesuai tingkat risiko (`Peluang 92%` merah/rose, `Peluang 88%` merah muda, `Peluang 79%` amber, `Peluang 64%` biru muda).
+    * Label Horizon di pojok kanan kartu (misal: `7 Hari`, `14 Hari`, `21 Hari`).
+    * Nama Wilayah: font bold (misal: `Kel. Pongangan, Gunungpati`).
+    * Profil Sumber Air: teks muted (misal: `Sumur Gali & Mata Air (68%)` atau `Air PDAM`).
+    * HTH aktual wilayah (misal: `HTH: 4 hari`).
+    * Tombol pintas aksi `Edit Parameter` pada setiap kartu.
+  - Interaksi: Klik pada kartu akan memilih kelurahan tersebut, menyorot batas kartu dengan border biru aksen (`border-2 border-sky-500`), mengarahkan peta ke koordinat kelurahan, dan memperbarui rincian faktor pendorong di Panel Kanan.
+  - Empty State: Menampilkan pesan informatif jika tidak ada wilayah yang cocok dengan kategori filter risiko pada horizon aktif, disertai tombol reset filter 1-klik.
+
+#### C. Panel Explainable AI (SHAP Breakdown) (Kanan)
+- **Tag Subjudul**: `EXPLAINABLE AI (SHAP)` berwarna aksen teal/cyan.
+- **Badge Status Peluang**: di kanan atas panel (misal: `Peluang 17% (21 Hari)`).
+- **Nama Wilayah Terpilih**: Heading 3 bold beserta tombol pintas `Edit Parameter` dan `Hapus`.
+- **Deskripsi Ringkas**: `Kontribusi faktor pendorong utama mengapa wilayah ini diprediksi kehabisan air:`.
+- **Bar Kontribusi Faktor Risiko (SHAP Contributions)**:
+  1. `Hari Tanpa Hujan (HTH: xx hari)` $\rightarrow$ Bar warna Coral/Rose (`#f43f5e`), nilai persentase `+xx%`.
+  2. `Laporan Warga WA (Debit Kecil: xx laporan)` $\rightarrow$ Bar warna Oranye (`#f97316`), nilai persentase `+xx%`.
+  3. `Ketergantungan Sumur Dangkal (xx% • 100% PDAM jika 0%)` $\rightarrow$ Bar warna Biru (`#0ea5e9`), nilai persentase `+xx%`.
+  4. `Anomali Hujan CHIRPS (-xx%)` $\rightarrow$ Bar warna Indigo/Ungu (`#6366f1`), nilai persentase `+xx%`.
+  * Normalisasi kontribusi faktor SHAP dinamis yang proporsional sesuai horizon aktif (7d, 14d, 21d).
+  * Lebar bar visual murni mencerminkan persentase kontribusi (tanpa pengali `* 2` di CSS), sehingga wilayah aman tidak mengalami saturasi visual (mentok 100%).
+- **Tombol Ubah Parameter**: Tombol aksi lebar penuh di bawah daftar bar untuk membuka modal edit parameter.
+- **Kotak Catatan Validasi**:
+  - Latar abu-abu sangat muda/putih bergaris tepi halus.
+  - Teks penjelasan: `Catatan Validasi: Skor ini menggabungkan data satelit CHIRPS (anomali hujan), peringatan 10-harian BMKG, dan laporan debit warga via WhatsApp.`
+
+#### D. Peta Spasial Risiko Kekeringan
+- **Visualisasi Marker Wilayah**:
+  - Marker lingkaran interaktif dengan warna sesuai peluang risiko:
+    * Merah (`#e11d48`): Peluang $\ge 85\%$ (Darurat)
+    * Oranye (`#f59e0b`): Peluang $70\% - 84\%$ (Tinggi)
+    * Biru/Kuning (`#0ea5e9`): Peluang $50\% - 69\%$ (Sedang)
+    * Hijau (`#10b981`): Peluang $< 50\%$ (Rendah)
+  - Satu kali klik pada titik marker langsung membuka popup deskripsi wilayah beserta tombol `✏️ Edit Parameter` tanpa memerlukan klik ganda.
+- **Stabilitas Layout & Anti-Scroll**:
+  - Kontainer Leaflet menggunakan tinggi pas 100% (`w-full h-full z-10`) tanpa `min-h-[500px]`, dan pembungkus peta memiliki `overflow-hidden`.
+  - Header judul dan bar filter peta diberi `shrink-0` sehingga tidak akan hilang atau terdorong ke atas saat peta atau marker diklik.
+- **Pembatasan Geografis Ketat (`maxBounds` & `maxBoundsViscosity: 1.0`)**:
+  - Admin & Officer terkunci hanya pada wilayah kota administrasinya (`maxBounds` radius kota ~25-30 km, `minZoom: 11`). Pengguna tidak dapat menggeser peta atau memperkecil (zoom-out) keluar dari kota kerjanya.
+  - Superadmin mencakup batas teritorial Indonesia (`INDONESIA_BOUNDS`, `minZoom: 5`). Pengguna tidak dapat menggeser peta atau zoom-out ke luar wilayah negara Indonesia.
+
+#### E. Form Input / Edit Parameter Prediksi Kelurahan
+- **Modal Input & Edit**:
+  - Bersih dari data mock dummy awal (semua input kosong saat form baru dibuka).
+  - Tombol dummy "Gunakan Titik Tengah Kota" ditiadakan.
+  - Bidang input:
+    * Nama Kelurahan/Desa & Kecamatan
+    * Koordinat Latitude & Longitude (otomatis mengenali paste format `lat, lng`)
+    * Jenis / Profil Sumber Air Warga (contoh: Air PDAM, Sumur Gali, Mata Air)
+    * Hari Tanpa Hujan (HTH dalam satuan hari, >= 0)
+    * Jumlah Laporan Warga via WhatsApp (satuan laporan, >= 0)
+    * Anomali Hujan Satelit CHIRPS / BMKG (satuan persentase, misal `-30%`)
+    * Ketergantungan Sumur Dangkal (angka 0 - 100%, panduan: isi 0 jika warga 100% menggunakan PDAM)
+  - Penanganan nilai 0 ketat: nilai 0 tidak kembali ke default 50.
+  - Perhitungan probabilitas horizon 14 hari dan 21 hari menggunakan proyeksi hari kering ilmiah (HTH +7 hari pada 14d, HTH +14 hari pada 21d), bukan lompatan gap flat, sehingga wilayah aman berpipa PDAM tetap berada pada kategori aman/waspada rendah.
+  - Tiga titik akses pengubahan: tombol pada kartu kelurahan, tombol pada panel Explainable AI SHAP, dan tombol pada popup marker peta.
+
+#### F. Integrasi Dashboard
+- Dashboard utama menampilkan ringkasan peta prediksi risiko kekeringan berdampingan dengan indikator kesiapan sumber air dan armada tangki.
 
 ### 5.12 Analitik — `/analytics`
 

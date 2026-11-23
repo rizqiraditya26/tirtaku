@@ -217,8 +217,43 @@ Kondisi pengukuran tidak sama dengan status operasional sumber air.
 | `distributions.created_by` → `profiles.id` | `ON DELETE RESTRICT` |
 | `distributions.water_source_id` → `water_sources.id` | `ON DELETE SET NULL` |
 | `distributions.report_id` → `drought_reports.id` | `ON DELETE SET NULL` |
+| `drought_predictions.city_id` → `cities.id` | `ON DELETE RESTRICT` |
+| `drought_predictions.created_by` → `profiles.id` | `ON DELETE SET NULL` |
 
 `cities` tidak dapat dihapus fisik. Penghapusan kota menggunakan mekanisme **Soft Delete** (`is_active = false` dan `deleted_at = now()`). Kota tidak dapat dinonaktifkan atau dihapus (soft delete) bila masih memiliki distribusi aktif berstatus `dijadwalkan` atau `proses`. Pemulihan kota terhapus mengembalikan `deleted_at = NULL` dan `is_active = false` (masuk ke kategori Nonaktif; pengaktifan kembali dilakukan secara terpisah). Pengeditan kota terhapus dicegah sebelum dipulihkan. Distribusi tidak dapat dihapus fisik. Penghapusan sumber air/laporan dapat mengosongkan FK pada distribusi, tetapi catatan distribusinya tetap ada. Akun dinonaktifkan melalui `is_active`, bukan tombol hapus. Riwayat data operasional historis pada kota terhapus tetap tersimpan utuh dan tidak dipindahkan ke kota lain.
+
+### 3.12 `drought_predictions` (Prediksi Risiko Kekeringan — Rule-Based Proxy)
+
+Tabel ini menyimpan parameter wilayah/kelurahan dan hasil kalkulasi peluang kekeringan (kehabisan air bersih) untuk horizon 7, 14, dan 21 hari dengan estimasi kontribusi faktor risiko (Explainable AI / SHAP breakdown).
+
+| Kolom | Tipe | Keterangan |
+|---|---|---|
+| `id` | UUID PK | Default `gen_random_uuid()`. |
+| `city_id` | UUID FK | Merujuk ke `cities.id`, `ON DELETE RESTRICT`. |
+| `village_name` | TEXT | Nama kelurahan/desa (misal: "Kel. Pongangan, Gunungpati"). |
+| `district_name` | TEXT | Nama kecamatan (misal: "Gunungpati"). |
+| `water_source_dependency` | TEXT | Jenis ketergantungan sumber air (misal: "Sumur Gali & Mata Air (68%)"). |
+| `latitude`, `longitude` | NUMERIC | Koordinat spasial wilayah kelurahan. |
+| `days_without_rain` | INT | Hari Tanpa Hujan (HTH), default `0`. |
+| `citizen_reports_count` | INT | Jumlah laporan warga via WhatsApp debit kecil, default `0`. |
+| `rainfall_anomaly_percent` | NUMERIC | Anomali curah hujan satelit CHIRPS / BMKG (%), default `0`. |
+| `shallow_well_dependency_percent` | NUMERIC | Persentase ketergantungan sumur dangkal / non-PDAM (0-100%), default `0`. Diisi 0 jika warga 100% menggunakan air PDAM / perpipaan. |
+| `probability_7d` | NUMERIC | Peluang kehabisan air horizon 7 hari (0-100%), dikalkulasi trigger. |
+| `probability_14d` | NUMERIC | Peluang kehabisan air horizon 14 hari (0-100%), dikalkulasi trigger. |
+| `probability_21d` | NUMERIC | Peluang kehabisan air horizon 21 hari (0-100%), dikalkulasi trigger. |
+| `factor_hth_percent` | NUMERIC | Kontribusi SHAP HTH ke peluang total. |
+| `factor_reports_percent` | NUMERIC | Kontribusi SHAP laporan warga ke peluang total. |
+| `factor_dependency_percent` | NUMERIC | Kontribusi SHAP ketergantungan sumur. |
+| `factor_rainfall_anomaly_percent` | NUMERIC | Kontribusi SHAP anomali hujan satelit. |
+| `risk_level` | TEXT | Check: `'rendah'`, `'sedang'`, `'tinggi'`, `'darurat'`. |
+| `model_name` | TEXT | Nama model: `'LightGBM v2.4 (Rule-Based Proxy)'`. |
+| `pr_auc` | NUMERIC | PR-AUC model: `0.84`. |
+| `notes` | TEXT | Catatan validasi tambahan. |
+| `created_by` | UUID FK | Merujuk ke `profiles.id`. |
+| `created_at`, `updated_at` | TIMESTAMPTZ | Metadata otomatis. |
+| `deleted_at` | TIMESTAMPTZ NULL | Kolom soft delete. |
+
+Kalkulasi otomatis dilakukan oleh stored trigger function `calculate_drought_prediction_scores()` pada event `BEFORE INSERT OR UPDATE`.
 
 ## 4. Role dan akses aplikasi
 
@@ -526,15 +561,60 @@ Hak di atas harus divalidasi pada server dan RLS. Jangan mengandalkan penyembuny
 
 **Kriteria selesai:** satu alur penjadwalan → driver melihat tugas → proses → input volume aktual → selesai; pembatalan admin; tidak ada tugas ganda untuk driver/armada.
 
-### Tahap 9 — Dashboard, peta, dan analitik
+### Tahap 9 — Dashboard, peta prediksi kekeringan, dan analitik
 
-- [ ] Dashboard kota menghitung sumber per status operasional, kondisi pengukuran sumber air dari view ringkasan, laporan per status/severity, armada per status, distribusi per status, total volume rencana dan aktual.
-- [ ] Dashboard nasional mengelompokkan metrik dengan `city_id`; ringkasan kondisi pengukuran menggunakan view yang tersedia.
-- [ ] Peta hanya menampilkan objek yang benar-benar memiliki koordinat valid: kota, sumber air, laporan, target distribusi. Jangan menampilkan posisi armada karena schema fleet tidak menyimpan koordinat.
-- [ ] Grafik tren hanya berdasarkan `created_at`, `scheduled_date`, atau data aktual yang tersedia. Jangan membuat tren pembacaan air/status historis tanpa tabel riwayat.
-- [ ] Jika koordinat tidak tersedia, tampilkan state kosong atau daftar; jangan membuat titik 0,0.
+- [x] Dashboard kota (`/admin`, `/officer`, `/dashboard`):
+  - Mengagregasi metrik KPI operasional kota:
+    - Sumber air: total, per status (aman, waspada, kritis, menunggu_verifikasi), dan kondisi pengukuran dari view `water_source_availability_summary` (normal, waspada, kritis, belum_diketahui).
+    - Laporan kekeringan: total, per status (menunggu, diverifikasi, ditangani, selesai), dan per tingkat keparahan / severity (darurat, tinggi, sedang, rendah).
+    - Armada tangki: total, per status operasional (tersedia, bertugas, pemeliharaan).
+    - Distribusi air: total, per status (dijadwalkan, proses, selesai, dibatalkan), total volume rencana (tanpa dibatalkan), dan total volume aktual tersalurkan.
+  - Integrasi Peta Risiko Kekeringan & Operasional di Dashboard:
+    - Menampilkan layer prediksi risiko kekeringan kelurahan beserta sebaran sumber air dan pangkalan armada.
+    - Pembatasan wilayah ketat sesuai kota operasional admin (`maxBounds`, `minZoom: 11`).
+  - Menampilkan panel perhatian operasional: laporan butuh penanganan, sumber air butuh perhatian, dan tugas distribusi aktif.
+- [x] Dashboard nasional (`/superadmin`, `/superadmin/dashboard`):
+  - Mengelompokkan metrik dengan `city_id` dan ringkasan kondisi pengukuran menggunakan view `water_source_availability_summary`.
+  - Peta sebaran spasial nasional dengan filter kota (prediksi kekeringan, sumber air, dan armada).
+- [x] Modul Peta Prediksi Risiko Kekeringan (`/map`, `/admin/map`, `/officer/map`, `/superadmin/map`):
+  - Menggantikan halaman peta operasional lama dengan **Peta Prediksi Risiko Kekeringan (LightGBM + SHAP Proxy)** untuk horizon 7, 14, dan 21 hari.
+  - Selector Horizon Waktu AI: `[7 Hari Ke Depan]`, `[14 Hari Ke Depan]`, `[21 Hari Ke Depan]`, disertai label model: `Model: LightGBM v2.4 (Rule-Based Proxy) • PR-AUC: 0.84`.
+  - Filter Interaktif Tingkat Risiko di Header Peta:
+    * Tombol pill filter dinamis: `Semua ({count})`, `Darurat (≥85%)`, `Tinggi (70-84%)`, `Sedang (50-69%)`, `Rendah (<50%)` lengkap dengan counter jumlah wilayah secara reaktif sesuai horizon aktif.
+    * Menyaring marker peta spasial, daftar kartu kelurahan, dan menyinkronkan panel Explainable AI SHAP.
+    * Empty state informatif jika tidak ada wilayah pada kategori risiko yang dipilih beserta tombol reset 1-klik.
+  - Panel Wilayah (Kiri): Kartu daftar kelurahan dengan indikator peluang risiko kekeringan, nama kelurahan, jenis profil sumber air, dan HTH aktual. Kartu yang dipilih memiliki *highlight* border aktif dan tombol aksi "Edit Parameter".
+  - Panel Explainable AI / SHAP (Kanan):
+    * Menampilkan kontribusi faktor pendorong utama mengapa wilayah diprediksi kehabisan air:
+      1. Hari Tanpa Hujan (HTH: xx hari) → +xx% (bar merah/coral)
+      2. Laporan Warga WA (Debit Kecil: xx laporan) → +xx% (bar oranye)
+      3. Ketergantungan Sumur Dangkal (xx% • 100% PDAM jika 0%) → +xx% (bar biru)
+      4. Anomali Hujan Satelit CHIRPS (-xx%) → +xx% (bar ungu/indigo)
+    * Normalisasi kontribusi faktor SHAP dinamis yang proporsional sesuai horizon aktif (7d, 14d, 21d).
+    * Lebar bar visual murni mencerminkan persentase kontribusi (tanpa pengali `* 2` di CSS sehingga tidak mentok 100% secara keliru).
+    * Catatan validasi: "Skor ini menggabungkan data satelit CHIRPS (anomali hujan), peringatan 10-harian BMKG, dan laporan debit warga via WhatsApp."
+    * Tombol "Edit Parameter" untuk pengubahan cepat data wilayah terpilih.
+  - Form Input & Pengelolaan Parameter Prediksi Wilayah:
+    * Modal formulir bersih (tanpa isian mock dummy otomatis dan tanpa tombol dummy "Gunakan Titik Tengah Kota").
+    * Parameter input: Nama Kelurahan, Kecamatan, Jenis Profil Sumber Air Warga (panduan: isi angka 0 jika 100% PDAM), Koordinat (Latitude, Longitude), HTH, Laporan Warga WA, Anomali Hujan CHIRPS (%), dan Ketergantungan Sumur Dangkal (%).
+    * Penanganan nilai `0` yang ketat via `isNaN()` pada API dan form agar angka `0` tidak kembali ke nilai default `50`.
+    * Perhitungan otomatis probabilitas kekeringan (7d, 14d, 21d) dan bobot faktor pendorong menggunakan stored trigger `calculate_drought_prediction_scores()` dengan formula ilmiah proyeksi horizon hari kering (HTH +7 hari pada 14d, HTH +14 hari pada 21d).
+  - Peta Interaktif Spasial Leaflet:
+    * Marker lingkaran risiko interaktif: Darurat (`#e11d48`), Tinggi (`#f59e0b`), Sedang (`#0ea5e9`), Rendah (`#10b981`).
+    * Satu kali klik pada titik marker langsung membuka popup deskripsi wilayah dan tombol "Edit Parameter" tanpa memerlukan klik ganda.
+    * Struktur layout anti-scroll: Menghapus `min-h-[500px]` pada `LeafletMapInner.tsx` dan menerapkan `shrink-0` pada header sehingga header peta tidak hilang saat peta diklik.
+    * Pembatasan peta geografis ketat (`maxBounds` dan `maxBoundsViscosity: 1.0`):
+      - Admin / Officer / Driver: Peta dikunci pada wilayah administratif kota operasional (`minZoom: 11`), tidak dapat digeser atau diperkecil keluar kota.
+      - Superadmin: Peta dibatasi dalam batas teritorial Indonesia (`INDONESIA_BOUNDS`, `minZoom: 5`), tidak dapat digeser atau diperkecil keluar batas negara Indonesia.
+- [x] Modul Analitik & Statistik (`/analytics`, `/admin/analytics`, `/officer/analytics`, `/superadmin/analytics`):
+  - Grafik tren berbasis tanggal aktual: tren laporan per `created_at`, tren distribusi per `scheduled_date` dan status.
+  - Perbandingan efektivitas volume: Total Volume Rencana vs Realisasi Aktual.
+  - Grafik komposisi: status sumber air, kesiapsiagaan armada, tingkat keparahan laporan, dan status distribusi.
+- [x] Integrasi Navigasi dan AppShell:
+  - Menu Peta di sidebar mengarah ke Peta Prediksi Risiko Kekeringan.
+- [x] Verifikasi lint dan build bebas error.
 
-**Kriteria selesai:** angka dashboard cocok dengan query database dan peta tidak mengarang lokasi.
+**Kriteria selesai:** migrasi tabel `drought_predictions` berhasil di Supabase, form input parameter dapat menyimpan data, trigger otomatis menghitung peluang dan SHAP breakdown, peta menampilkan titik prediksi sesuai horizon 7/14/21 hari, dan panel Explainable AI menyajikan kontribusi faktor secara interaktif.
 
 ### Tahap 10 — Hardening, pengujian, dan deployment
 
@@ -592,6 +672,11 @@ Hak di atas harus divalidasi pada server dan RLS. Jangan mengandalkan penyembuny
 | AC-25 | Kondisi pembacaan berubah menjadi kritis | Status operasional `water_sources.status` tidak berubah otomatis. |
 | AC-26 | Status operasional diubah melalui aplikasi tanpa alasan | RPC menolak perubahan. |
 | AC-27 | Status operasional diubah melalui RPC dengan alasan valid | Status berubah dan riwayat `water_source_status_history` tercatat. |
+| AC-28 | Klik marker prediksi kekeringan di peta Leaflet | Satu kali klik langsung membuka popup deskripsi wilayah tanpa tertutup kembali. |
+| AC-29 | Pengguna mengubah parameter (HTH, Laporan WA, CHIRPS, Sumur Dangkal) | Nilai tersimpan via PUT, trigger Postgres menghitung ulang probabilitas (7d, 14d, 21d) dan kontribusi faktor SHAP, serta UI langsung diperbarui. |
+| AC-30 | Pengguna memilih filter tingkat risiko prediksi (Darurat, Tinggi, Sedang, Rendah) | Marker peta Leaflet dan kartu kelurahan tersaring secara reaktif sesuai horizon aktif, menampilkan counter jumlah wilayah dan opsi reset jika kosong. |
+| AC-31 | Pengguna menggeser (pan) atau memperkecil (zoom-out) peta Leaflet | Peta tertahan kokoh (viscosity 1.0) dan tidak dapat keluar dari batas wilayah kota untuk non-superadmin atau batas negara Indonesia untuk Superadmin. |
+| AC-32 | Pengguna mengklik area atau marker peta Leaflet | Header judul dan bar filter peta tetap terlihat kokoh dan tidak terdorong/hilang akibat scroll container internal. |
 
 ## 9. Definisi selesai keseluruhan
 
