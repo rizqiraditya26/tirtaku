@@ -187,7 +187,6 @@ export async function GET(request: NextRequest) {
     city_id: f.city_id,
     city_name: cityMap.get(f.city_id) || "Kota Tidak Diketahui",
     plate_number: f.plate_number,
-    vehicle_type: f.vehicle_type || "Truk Tangki",
     capacity_liter: Number(f.capacity_liter),
     owner_institution: f.owner_institution || null,
     base_location: f.base_location || null,
@@ -205,11 +204,10 @@ export async function GET(request: NextRequest) {
   if (search) {
     fleets = fleets.filter((f) => {
       const matchPlate = f.plate_number.toLowerCase().includes(search);
-      const matchType = f.vehicle_type?.toLowerCase().includes(search) ?? false;
       const matchCity = f.city_name?.toLowerCase().includes(search) ?? false;
       const matchOwner = f.owner_institution?.toLowerCase().includes(search) ?? false;
       const matchBase = f.base_location?.toLowerCase().includes(search) ?? false;
-      return matchPlate || matchType || matchCity || matchOwner || matchBase;
+      return matchPlate || matchCity || matchOwner || matchBase;
     });
   }
 
@@ -316,7 +314,6 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const {
       plate_number,
-      vehicle_type,
       capacity_liter,
       owner_institution,
       base_location,
@@ -452,18 +449,12 @@ export async function POST(request: NextRequest) {
       ? base_location.trim()
       : null;
 
-    // 6. Jenis Kendaraan
-    const cleanType = typeof vehicle_type === "string" && vehicle_type.trim().length > 0
-      ? vehicle_type.trim()
-      : "Truk Tangki";
-
-    // 7. Simpan Armada
+    // 6. Simpan Armada
     const { data: newFleet, error: insertError } = await supabaseAdmin
       .from("fleets")
       .insert({
         city_id: targetCityId,
         plate_number: cleanPlate,
-        vehicle_type: cleanType,
         capacity_liter: capNum,
         owner_institution: cleanOwner,
         base_location: cleanBase,

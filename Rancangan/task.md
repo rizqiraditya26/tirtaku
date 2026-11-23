@@ -123,7 +123,7 @@ Aturan:
 
 ### 3.5 `fleets`
 
-Kolom: `id`, `city_id`, `plate_number` (Kode / Nomor Polisi Truk), `owner_institution` (Lembaga Pemilik), `capacity_liter` (Kapasitas Tangki Air), `base_location` (Lokasi Pangkalan), `fuel_capacity_liter` (Kapasitas BBM), `current_fuel_liter` (BBM Tersedia), `fuel_consumption_per_km` (Konsumsi BBM per km), `vehicle_type`, `status`, `deleted_at`, `created_at`, `updated_at`.
+Kolom: `id`, `city_id`, `plate_number` (Kode / Nomor Polisi Truk), `owner_institution` (Lembaga Pemilik), `capacity_liter` (Kapasitas Tangki Air), `base_location` (Lokasi Pangkalan), `fuel_capacity_liter` (Kapasitas BBM), `current_fuel_liter` (BBM Tersedia), `fuel_consumption_per_km` (Konsumsi BBM per km), `status`, `deleted_at`, `created_at`, `updated_at`.
 
 Aturan:
 - `capacity_liter` wajib positif dan finite; tidak ada nilai kapasitas asumsi/default.

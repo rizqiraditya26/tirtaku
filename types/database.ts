@@ -573,7 +573,6 @@ export interface FleetVehicle {
   city_id: string;
   city_name?: string;
   plate_number: string;
-  vehicle_type?: string;
   capacity_liter: number;
   owner_institution?: string | null;
   base_location?: string | null;

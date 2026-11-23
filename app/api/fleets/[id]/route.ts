@@ -101,7 +101,6 @@ export async function GET(
     city_id: rawFleet.city_id,
     city_name: cityName,
     plate_number: rawFleet.plate_number,
-    vehicle_type: rawFleet.vehicle_type || "Truk Tangki",
     capacity_liter: Number(rawFleet.capacity_liter),
     owner_institution: rawFleet.owner_institution || null,
     base_location: rawFleet.base_location || null,
@@ -302,14 +301,6 @@ export async function PATCH(
         );
       }
       updatePayload.fuel_consumption_per_km = num;
-    }
-
-    // Jenis Kendaraan
-    if (body.vehicle_type !== undefined) {
-      updatePayload.vehicle_type =
-        typeof body.vehicle_type === "string" && body.vehicle_type.trim().length > 0
-          ? body.vehicle_type.trim()
-          : "Truk Tangki";
     }
 
     // Kapasitas Tangki Air Liter (Wajib > 0)

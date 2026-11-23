@@ -281,7 +281,6 @@ export function FleetsManagement({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             plate_number: cleanPlate,
-            vehicle_type: "Truk Tangki",
             capacity_liter: capNum,
             owner_institution: addOwnerInstitution.trim() || null,
             base_location: addBaseLocation.trim() || null,
@@ -391,7 +390,6 @@ export function FleetsManagement({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             plate_number: cleanPlate,
-            vehicle_type: editingFleet.vehicle_type || "Truk Tangki",
             capacity_liter: capNum,
             owner_institution: editOwnerInstitution.trim() || null,
             base_location: editBaseLocation.trim() || null,
