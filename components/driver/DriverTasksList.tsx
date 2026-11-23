@@ -518,6 +518,14 @@ export function DriverTasksList() {
                   {completingTask.volume_liter.toLocaleString("id-ID")} Liter
                 </span>
               </p>
+              {completingTask.fleet_capacity_liter && (
+                <p>
+                  <span className="font-semibold text-slate-600">Kapasitas Tangki Armada:</span>{" "}
+                  <span className="font-mono font-bold text-slate-800">
+                    {completingTask.fleet_capacity_liter.toLocaleString("id-ID")} Liter
+                  </span>
+                </p>
+              )}
             </div>
 
             {completionError && (
@@ -542,15 +550,22 @@ export function DriverTasksList() {
                     placeholder="Contoh: 5000"
                     value={actualVolume}
                     onChange={(e) => setActualVolume(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-mono font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500 pr-12"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-mono font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-900 pr-12"
                   />
                   <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">
                     Liter
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-400 mt-1">
-                  * Masukkan jumlah liter air bersih yang berhasil disalurkan ke tandon warga.
-                </p>
+                {completingTask.fleet_capacity_liter && Number(actualVolume) > completingTask.fleet_capacity_liter ? (
+                  <p className="text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2 flex items-center gap-1.5 mt-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-600" />
+                    <span>Volume melebihi kapasitas 1 tangki armada ({completingTask.fleet_capacity_liter.toLocaleString("id-ID")} L) — dihitung sebagai pengiriman bertahap (multi-ritase).</span>
+                  </p>
+                ) : (
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    * Masukkan jumlah liter air bersih yang berhasil disalurkan ke tandon warga.
+                  </p>
+                )}
               </div>
 
               {/* Catatan Serah Terima / Lapangan */}

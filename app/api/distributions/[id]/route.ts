@@ -305,9 +305,152 @@ export async function PATCH(
     // -------------------------------------------------------------------------
     // KASUS B: ADMIN, OFFICER, SUPERADMIN
     // -------------------------------------------------------------------------
-    const { status: newStatus, notes, target_name, target_address, volume_liter, scheduled_date, latitude, longitude } = body;
+    const { status: newStatus, notes, target_name, target_address, volume_liter, scheduled_date, driver_id, fleet_id, latitude, longitude } = body;
 
-    // 1. Pembatalan Distribusi (status -> 'dibatalkan')
+    // 1. Verifikasi & Penjadwalan (menunggu_verifikasi -> dijadwalkan)
+    if (newStatus === "dijadwalkan") {
+      if (existing.status !== "menunggu_verifikasi" && existing.status !== "dijadwalkan") {
+        return NextResponse.json(
+          { error: `Distribusi berstatus '${existing.status}' tidak dapat dijadwalkan ulang.` },
+          { status: 400 }
+        );
+      }
+
+      // Validasi tanggal jadwal wajib ditentukan
+      if (!scheduled_date || typeof scheduled_date !== "string") {
+        return NextResponse.json(
+          { error: "Tanggal jadwal pengiriman air wajib ditentukan saat menjadwalkan." },
+          { status: 400 }
+        );
+      }
+      const parsedDate = new Date(scheduled_date);
+      if (isNaN(parsedDate.getTime())) {
+        return NextResponse.json(
+          { error: "Format tanggal jadwal pengiriman tidak valid." },
+          { status: 400 }
+        );
+      }
+      const cleanScheduledDate = scheduled_date;
+
+      // Driver & Fleet (Bisa memilih ulang jika yang lama sedang bertugas)
+      const targetDriverId = driver_id || existing.driver_id;
+      const targetFleetId = fleet_id || existing.fleet_id;
+
+      if (!targetDriverId) {
+        return NextResponse.json(
+          { error: "Pengemudi (Driver) wajib dipilih untuk penugasan distribusi." },
+          { status: 400 }
+        );
+      }
+      if (!targetFleetId) {
+        return NextResponse.json(
+          { error: "Armada tangki air wajib dipilih untuk penugasan distribusi." },
+          { status: 400 }
+        );
+      }
+
+      // Validasi Driver: pastikan aktif dan belum memiliki tugas aktif
+      const { data: driverProfile } = await supabaseAdmin
+        .from("profiles")
+        .select("id, role, city_id, is_active, full_name")
+        .eq("id", targetDriverId)
+        .maybeSingle();
+
+      if (!driverProfile || driverProfile.role !== "driver" || !driverProfile.is_active) {
+        return NextResponse.json(
+          { error: `Pengemudi ${driverProfile?.full_name || ""} tidak aktif atau tidak valid.` },
+          { status: 400 }
+        );
+      }
+
+      const { data: busyDriverDist } = await supabaseAdmin
+        .from("distributions")
+        .select("id, target_name")
+        .eq("driver_id", targetDriverId)
+        .neq("id", id)
+        .in("status", ["dijadwalkan", "proses"])
+        .maybeSingle();
+
+      if (busyDriverDist) {
+        return NextResponse.json(
+          {
+            error: `Pengemudi ${driverProfile.full_name} sedang memiliki tugas aktif (${busyDriverDist.target_name}). Silakan pilih pengemudi lain yang sedang bebas tugas.`,
+          },
+          { status: 400 }
+        );
+      }
+
+      // Validasi Armada: pastikan belum bertugas di jadwal aktif lain
+      const { data: fleetData } = await supabaseAdmin
+        .from("fleets")
+        .select("id, plate_number, city_id, status, capacity_liter, deleted_at")
+        .eq("id", targetFleetId)
+        .maybeSingle();
+
+      if (!fleetData || fleetData.deleted_at !== null) {
+        return NextResponse.json(
+          { error: "Armada yang dipilih tidak ditemukan atau telah dinonaktifkan." },
+          { status: 400 }
+        );
+      }
+
+      const { data: busyFleetDist } = await supabaseAdmin
+        .from("distributions")
+        .select("id, target_name")
+        .eq("fleet_id", targetFleetId)
+        .neq("id", id)
+        .in("status", ["dijadwalkan", "proses"])
+        .maybeSingle();
+
+      if (busyFleetDist) {
+        return NextResponse.json(
+          {
+            error: `Armada ${fleetData.plate_number} sedang dalam tugas aktif (${busyFleetDist.target_name}). Silakan pilih armada lain yang tersedia.`,
+          },
+          { status: 400 }
+        );
+      }
+
+      // Update distribusi ke 'dijadwalkan'
+      const updateData: Record<string, unknown> = {
+        status: "dijadwalkan",
+        scheduled_date: cleanScheduledDate,
+        driver_id: targetDriverId,
+        fleet_id: targetFleetId,
+        updated_at: new Date().toISOString(),
+      };
+      if (notes !== undefined) {
+        updateData.notes = typeof notes === "string" && notes.trim() ? notes.trim() : existing.notes;
+      }
+
+      const { data: updatedDist, error: scheduleError } = await supabaseAdmin
+        .from("distributions")
+        .update(updateData)
+        .eq("id", id)
+        .select()
+        .single();
+
+      if (scheduleError || !updatedDist) {
+        console.error("Gagal menjadwalkan distribusi:", scheduleError);
+        return NextResponse.json(
+          { error: scheduleError?.message || "Gagal menjadwalkan distribusi air." },
+          { status: 400 }
+        );
+      }
+
+      // Sinkronkan status armada menjadi 'bertugas'
+      await supabaseAdmin
+        .from("fleets")
+        .update({ status: "bertugas" })
+        .eq("id", targetFleetId);
+
+      return NextResponse.json({
+        message: "Distribusi air bersih berhasil diverifikasi dan dijadwalkan.",
+        distribution: updatedDist,
+      });
+    }
+
+    // 2. Pembatalan Distribusi (status -> 'dibatalkan')
     if (newStatus === "dibatalkan") {
       if (existing.status === "selesai") {
         return NextResponse.json(
@@ -346,8 +489,8 @@ export async function PATCH(
         );
       }
 
-      // Kembalikan armada ke 'tersedia'
-      if (existing.fleet_id) {
+      // Kembalikan armada ke 'tersedia' jika sebelumnya berstatus 'bertugas'
+      if (existing.fleet_id && existing.status !== "menunggu_verifikasi") {
         const { error: fleetError } = await supabaseAdmin
           .from("fleets")
           .update({ status: "tersedia" })
@@ -364,8 +507,8 @@ export async function PATCH(
       });
     }
 
-    // 2. Pembaruan Field Administratif (hanya boleh saat masih 'dijadwalkan')
-    if (existing.status !== "dijadwalkan") {
+    // 3. Pembaruan Field Administratif (hanya boleh saat masih 'menunggu_verifikasi' atau 'dijadwalkan')
+    if (existing.status !== "menunggu_verifikasi" && existing.status !== "dijadwalkan") {
       return NextResponse.json(
         {
           error: `Rincian administratif distribusi tidak dapat diubah karena tugas sudah berstatus '${existing.status}'.`,

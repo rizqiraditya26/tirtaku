@@ -644,7 +644,7 @@ export interface FleetDriverInfo {
   } | null;
 }
 
-export type DistributionStatus = "dijadwalkan" | "proses" | "selesai" | "dibatalkan";
+export type DistributionStatus = "menunggu_verifikasi" | "dijadwalkan" | "proses" | "selesai" | "dibatalkan";
 
 export interface WaterDistribution {
   id: string;
@@ -669,7 +669,7 @@ export interface WaterDistribution {
   status: DistributionStatus;
   latitude?: number | null;
   longitude?: number | null;
-  scheduled_date?: string;
+  scheduled_date?: string | null;
   notes?: string | null;
   distributed_at?: string | null;
   created_by?: string | null;

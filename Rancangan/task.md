@@ -523,35 +523,43 @@ Hak di atas harus divalidasi pada server dan RLS. Jangan mengandalkan penyembuny
 
 - [x] Endpoint API `/api/distributions` (GET & POST) dan `/api/distributions/[id]` (GET & PATCH):
   - Autentikasi dan otorisasi: Superadmin (lintas kota), Admin & Officer (kota penugasan), Driver (khusus penugasan diri sendiri).
-  - Validasi ketat penjadwalan distribusi baru:
-    - Driver wajib ber-role driver, aktif, satu kota, dan belum memiliki distribusi aktif.
-    - Armada wajib berstatus 'tersedia', tidak terhapus, satu kota, dan belum memiliki distribusi aktif.
-    - Sumber air wajib terverifikasi berstatus 'aman' dan satu kota.
-    - Laporan kekeringan (jika ditautkan) wajib berstatus 'terverifikasi' dan satu kota.
-    - Penanganan partial unique index (`distributions_fleet_active_uniq` dan `distributions_driver_active_uniq`).
-    - Sinkronisasi status armada menjadi 'bertugas' saat distribusi dijadwalkan, serta proteksi rollback jika terjadi kegagalan parsial.
-  - Alur pembaruan dan penyelesaian tugas distribusi:
-    - Transisi teratur bagi Pengemudi: `dijadwalkan → proses → selesai`.
+  - Status alur distribusi: `menunggu_verifikasi` (status awal draft/permohonan baru), `dijadwalkan`, `proses`, `selesai`, `dibatalkan`.
+  - Pembuatan distribusi baru:
+    - Status awal otomatis `menunggu_verifikasi`, tanpa input tanggal jadwal (`scheduled_date` bersifat opsional/null).
+    - Pada status `menunggu_verifikasi`, armada dan driver yang sama dapat dipilih oleh permohonan lain (tidak dikunci eksklusif). Armada tetap berstatus 'tersedia'.
+    - Pengambilan nama lokasi tujuan via dropdown wilayah dari peta prediksi kekeringan (`drought_predictions`) berurutan risiko tertinggi, dengan auto-fill alamat dan koordinat GPS.
+    - Pemilihan armada memperbolehkan kapasitas tangki di bawah target volume rencana realisasi (mendukung skenario multi-ritase).
+  - Verifikasi dan Penjadwalan (`menunggu_verifikasi → dijadwalkan`):
+    - Admin/Officer/Superadmin menentukan tanggal pengiriman (`scheduled_date`).
+    - Jika driver atau armada yang dipilih sebelumnya telah terpakai oleh jadwal aktif lain (`dijadwalkan`/`proses`), sistem mewajibkan pemilihan ulang driver dan armada yang sedang siaga.
+    - Saat diverifikasi menjadi `dijadwalkan`, status armada otomatis disinkronkan menjadi 'bertugas'.
+  - Alur pelaksanaan dan penyelesaian tugas oleh Driver:
+    - Driver hanya melihat penugasan yang sudah `dijadwalkan` dan miliknya.
+    - Transisi progres pengemudi: `dijadwalkan → proses → selesai`.
     - Form penyelesaian wajib meminta `actual_volume_liter > 0`. Nilai `distributed_at` ditetapkan otomatis oleh database saat status menjadi 'selesai'.
-    - Pembatalan distribusi (`dibatalkan`) hanya dapat dilakukan oleh Admin/Officer/Superadmin dengan dialog konfirmasi.
     - Sinkronisasi status armada kembali ke 'tersedia' setelah distribusi berstatus terminal (`selesai` atau `dibatalkan`).
     - Status terminal (`selesai` atau `dibatalkan`) tidak dapat dibuka kembali; record distribusi tidak dapat dihapus fisik.
 - [x] Antarmuka Pengelolaan Distribusi untuk Admin, Officer, & Superadmin (`components/distributions/DistributionsManagement.tsx`):
-  - Kartu metrik volume di bagian atas: Total Volume Rencana (khusus pengiriman aktif/selesai, distribusi dibatalkan tidak dihitung) dan Total Volume Realisasi.
-  - Kartu filter status: Semua, Dijadwalkan, Dalam Proses, Selesai, Dibatalkan.
+  - Kartu metrik volume di bagian atas: Total Volume Rencana (pengiriman aktif/selesai) dan Total Volume Realisasi.
+  - Kartu filter status: Semua, Menunggu Verifikasi, Dijadwalkan, Dalam Proses, Selesai, Dibatalkan.
   - Filter interaktif: pencarian tujuan/alamat/sopir, tanggal penugasan, dan pemilih kota (Superadmin).
-  - Tombol "+ Jadwalkan Distribusi" yang mengarah ke halaman baru tersendiri (`/distributions/new`).
-  - Modal dialog lihat detail distribusi lengkap dengan relasi entitas dan riwayat waktu.
-  - Modal dialog konfirmasi pembatalan distribusi.
-- [x] Halaman Khusus Tambah/Jadwalkan Distribusi (`components/distributions/CreateDistributionForm.tsx`):
+  - Tombol "+ Buat Rute / Distribusi Baru" yang mengarah ke formulir `/distributions/new`.
+  - Format tabel modern untuk daftar distribusi air dengan aksi baris tunggal (hanya view detail).
+  - Modal dialog lihat detail distribusi lengkap dengan relasi entitas, riwayat waktu, aksi "Jadwalkan Distribusi" (untuk status `menunggu_verifikasi`), dan aksi "Batalkan Distribusi".
+  - Modal dialog penentuan tanggal jadwal & re-seleksi armada/driver saat memverifikasi jadwal.
+  - Modal dialog konfirmasi pembatalan distribusi dengan catatan alasan opsional.
+- [x] Halaman Khusus Tambah/Buat Rute Distribusi (`components/distributions/CreateDistributionForm.tsx`):
   - Halaman tersendiri di `/superadmin/distributions/new`, `/admin/distributions/new`, `/officer/distributions/new`, serta `/distributions/new` (redirect role-aware).
-  - Tombol kembali ke daftar distribusi, form lengkap: Wilayah Kota (Superadmin), Target Tujuan, Tanggal Jadwal, Alamat, Volume Air, Sumber Air (mendukung status 'aman' dan 'normal'), Driver Siap Tugas, Armada Tersedia, Tautan Laporan (Opsional), Koordinat GPS (Opsional), dan Catatan Khusus.
-  - Migrasi `20261123_allow_normal_water_sources_for_distribution.sql` agar trigger database mengizinkan sumber air berstatus 'normal' dan 'aman'.
+  - Input "Nama Lokasi / Warga Tujuan" berbentuk dropdown terintegrasi dengan tabel `drought_predictions` (wilayah berisiko kekeringan paling tinggi di urutan teratas).
+  - Pengisian otomatis alamat lengkap, latitude, dan longitude saat wilayah dipilih, dengan opsi penyuntingan manual oleh pengguna.
+  - Menghapus isian tanggal jadwal saat pembuatan rute baru (dialihkan ke tahap verifikasi/penjadwalan).
+  - Memperbolehkan pemilihan armada dengan kapasitas di bawah target volume rencana.
+  - Migrasi `20261123_distribution_verification_status_and_nullable_schedule.sql` untuk check constraint status baru `menunggu_verifikasi` dan nullable `scheduled_date`.
 - [x] Antarmuka Khusus Driver Mobile-First (`components/driver/DriverTasksList.tsx`):
   - Menampilkan tugas distribusi milik driver yang sedang login (`driver_id = auth.uid()`).
-  - Kartu tugas menampilkan tujuan, alamat lengkap, jadwal, volume rencana, armada, sumber air, dan status.
+  - Kartu tugas menampilkan tujuan, alamat lengkap, jadwal, volume rencana, armada, kapasitas tangki, sumber air, dan status.
   - Aksi dinamis sesuai status: Tombol "Mulai Penugasan" untuk `dijadwalkan`, Tombol "Selesaikan Distribusi" untuk `proses`.
-  - Modal input penyelesaian tugas dengan validasi volume aktual > 0 dan catatan opsional.
+  - Modal input penyelesaian tugas dengan validasi volume aktual > 0 dan catatan serah terima opsional.
 - [x] Halaman web dan integrasi routing Next.js:
   - `/superadmin/distributions`, `/admin/distributions`, `/officer/distributions`, dan `/distributions` (redirect role-aware).
   - `/superadmin/distributions/new`, `/admin/distributions/new`, `/officer/distributions/new`, `/distributions/new`.

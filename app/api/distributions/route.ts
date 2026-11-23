@@ -191,6 +191,7 @@ export async function GET(request: NextRequest) {
     let totalActualVolume = 0;
     const summary = {
       total: rawDistributions.length,
+      menunggu_verifikasi: 0,
       dijadwalkan: 0,
       proses: 0,
       selesai: 0,
@@ -200,7 +201,8 @@ export async function GET(request: NextRequest) {
     };
 
     rawDistributions.forEach((d) => {
-      if (d.status === "dijadwalkan") summary.dijadwalkan++;
+      if (d.status === "menunggu_verifikasi") summary.menunggu_verifikasi++;
+      else if (d.status === "dijadwalkan") summary.dijadwalkan++;
       else if (d.status === "proses") summary.proses++;
       else if (d.status === "selesai") summary.selesai++;
       else if (d.status === "dibatalkan") summary.dibatalkan++;
@@ -218,10 +220,11 @@ export async function GET(request: NextRequest) {
     summary.totalActualVolume = totalActualVolume;
 
     // 3. Jika bukan driver, siapkan entitas relasi aktif untuk form tambah distribusi
-    let availableDrivers: { id: string; full_name: string; phone: string | null; city_id: string }[] = [];
-    let availableFleets: { id: string; plate_number: string; capacity_liter: number; city_id: string; owner_institution: string | null }[] = [];
+    let availableDrivers: { id: string; full_name: string; phone: string | null; city_id: string; is_busy?: boolean }[] = [];
+    let availableFleets: { id: string; plate_number: string; capacity_liter: number; city_id: string; owner_institution: string | null; is_busy?: boolean }[] = [];
     let availableWaterSources: { id: string; name: string; city_id: string; status: string }[] = [];
     let availableReports: { id: string; reporter_name: string; address: string; city_id: string }[] = [];
+    let droughtPredictions: { id: string; village_name: string; district_name: string | null; latitude: number; longitude: number; probability_7d: number; risk_level: string; city_id: string }[] = [];
 
     if (!auth.isDriver) {
       // Driver aktif di kota (atau nasional jika superadmin)
@@ -241,13 +244,18 @@ export async function GET(request: NextRequest) {
         .not("driver_id", "is", null);
       const busyDriverIds = new Set((activeDistDrivers || []).map((x) => x.driver_id));
 
-      availableDrivers = (allDrivers || []).filter((d) => !busyDriverIds.has(d.id));
+      availableDrivers = (allDrivers || []).map((d) => ({
+        id: d.id,
+        full_name: d.full_name,
+        phone: d.phone,
+        city_id: d.city_id,
+        is_busy: busyDriverIds.has(d.id),
+      }));
 
-      // Armada tangki tersedia di kota
+      // Armada tangki aktif di kota (belum terhapus)
       let fltQuery = supabaseAdmin
         .from("fleets")
-        .select("id, plate_number, capacity_liter, city_id, owner_institution")
-        .eq("status", "tersedia")
+        .select("id, plate_number, capacity_liter, city_id, owner_institution, status")
         .is("deleted_at", null);
       if (targetCityId) fltQuery = fltQuery.eq("city_id", targetCityId);
       const { data: allFleets } = await fltQuery;
@@ -259,7 +267,45 @@ export async function GET(request: NextRequest) {
         .not("fleet_id", "is", null);
       const busyFleetIds = new Set((activeDistFleets || []).map((x) => x.fleet_id));
 
-      availableFleets = (allFleets || []).filter((f) => !busyFleetIds.has(f.id));
+      availableFleets = (allFleets || []).map((f) => ({
+        id: f.id,
+        plate_number: f.plate_number,
+        capacity_liter: Number(f.capacity_liter),
+        city_id: f.city_id,
+        owner_institution: f.owner_institution,
+        is_busy: busyFleetIds.has(f.id) || f.status !== "tersedia",
+      }));
+
+      // Prediksi Kekeringan untuk dropdown target tujuan (tertinggi di urutan pertama, abaikan yang terhapus)
+      let predQuery = supabaseAdmin
+        .from("drought_predictions")
+        .select("id, village_name, district_name, latitude, longitude, probability_7d, risk_level, city_id")
+        .is("deleted_at", null)
+        .order("probability_7d", { ascending: false });
+      if (targetCityId) predQuery = predQuery.eq("city_id", targetCityId);
+      const { data: allPreds } = await predQuery;
+
+      // Deduplikasi data wilayah desa/kelurahan (case-insensitive)
+      const seenLocs = new Set<string>();
+      const uniquePreds: typeof allPreds = [];
+      for (const p of allPreds || []) {
+        const key = `${(p.village_name || "").trim().toLowerCase()}|${(p.district_name || "").trim().toLowerCase()}`;
+        if (!seenLocs.has(key)) {
+          seenLocs.add(key);
+          uniquePreds.push(p);
+        }
+      }
+
+      droughtPredictions = uniquePreds.map((p) => ({
+        id: p.id,
+        village_name: p.village_name,
+        district_name: p.district_name || null,
+        latitude: Number(p.latitude),
+        longitude: Number(p.longitude),
+        probability_7d: Number(p.probability_7d),
+        risk_level: p.risk_level,
+        city_id: p.city_id,
+      }));
 
       // Sumber air berstatus aman atau normal di kota
       let srcQuery = supabaseAdmin
@@ -289,6 +335,7 @@ export async function GET(request: NextRequest) {
       availableFleets,
       availableWaterSources,
       availableReports,
+      droughtPredictions,
       isSuperadmin: auth.isSuperadmin,
       isAdmin: auth.isAdmin,
       isOfficer: auth.isOfficer,
@@ -412,8 +459,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 4. Validasi Tanggal Jadwal
-    let cleanDate = new Date().toISOString().split("T")[0];
+    // 4. Validasi Tanggal Jadwal (Opsional saat menunggu_verifikasi)
+    let cleanDate: string | null = null;
     if (scheduled_date && typeof scheduled_date === "string") {
       const parsedDate = new Date(scheduled_date);
       if (!isNaN(parsedDate.getTime())) {
@@ -463,23 +510,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Periksa apakah driver sudah memiliki distribusi aktif (dijadwalkan atau proses)
-    const { data: existingDriverDist } = await supabaseAdmin
-      .from("distributions")
-      .select("id, target_name")
-      .eq("driver_id", driver_id)
-      .in("status", ["dijadwalkan", "proses"])
-      .maybeSingle();
-
-    if (existingDriverDist) {
-      return NextResponse.json(
-        {
-          error: `Pengemudi ${driverProfile.full_name} sedang memiliki tugas aktif (${existingDriverDist.target_name}). Satu pengemudi maksimal satu penugasan aktif.`,
-        },
-        { status: 400 }
-      );
-    }
-
     // 6. Validasi Armada (Fleet)
     if (!fleet_id || typeof fleet_id !== "string") {
       return NextResponse.json(
@@ -515,31 +545,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (fleetData.status !== "tersedia") {
-      return NextResponse.json(
-        {
-          error: `Armada ${fleetData.plate_number} saat ini berstatus '${fleetData.status}'. Hanya armada berstatus 'tersedia' yang dapat dijadwalkan.`,
-        },
-        { status: 400 }
-      );
-    }
-
-    // Periksa apakah armada sudah memiliki penugasan aktif
-    const { data: existingFleetDist } = await supabaseAdmin
-      .from("distributions")
-      .select("id, target_name")
-      .eq("fleet_id", fleet_id)
-      .in("status", ["dijadwalkan", "proses"])
-      .maybeSingle();
-
-    if (existingFleetDist) {
-      return NextResponse.json(
-        {
-          error: `Armada ${fleetData.plate_number} sedang dalam tugas aktif (${existingFleetDist.target_name}).`,
-        },
-        { status: 400 }
-      );
-    }
+    // Catatan: Pada status menunggu_verifikasi, armada dan driver yang sama dapat dipilih oleh jadwal lain
+    // dan kapasitas armada diperbolehkan di bawah volume target realisasi (multi-ritase).
 
     // 7. Validasi Sumber Air
     if (!water_source_id || typeof water_source_id !== "string") {
@@ -641,7 +648,7 @@ export async function POST(request: NextRequest) {
 
     const cleanNotes = typeof notes === "string" && notes.trim() ? notes.trim() : null;
 
-    // 10. Simpan Distribusi (Status Awal 'dijadwalkan')
+    // 10. Simpan Distribusi (Status Awal 'menunggu_verifikasi')
     const { data: newDistribution, error: insertError } = await supabaseAdmin
       .from("distributions")
       .insert({
@@ -649,7 +656,7 @@ export async function POST(request: NextRequest) {
         target_name: cleanTargetName,
         target_address: cleanTargetAddress,
         volume_liter: volNum,
-        status: "dijadwalkan",
+        status: "menunggu_verifikasi",
         scheduled_date: cleanDate,
         driver_id: driver_id,
         fleet_id: fleet_id,
@@ -666,32 +673,14 @@ export async function POST(request: NextRequest) {
     if (insertError || !newDistribution) {
       console.error("Gagal insert distribusi:", insertError);
       return NextResponse.json(
-        { error: insertError?.message || "Gagal membuat jadwal distribusi air." },
+        { error: insertError?.message || "Gagal membuat draft distribusi air." },
         { status: 400 }
-      );
-    }
-
-    // 11. Sinkronkan Status Armada Menjadi 'bertugas'
-    const { error: fleetUpdateError } = await supabaseAdmin
-      .from("fleets")
-      .update({ status: "bertugas" })
-      .eq("id", fleet_id);
-
-    if (fleetUpdateError) {
-      console.error("Gagal menyinkronkan status armada ke bertugas:", fleetUpdateError);
-      // Rollback hapus record distribusi yang baru dibuat agar database konsisten
-      await supabaseAdmin.from("distributions").delete().eq("id", newDistribution.id);
-      return NextResponse.json(
-        {
-          error: `Gagal memperbarui status operasional armada: ${fleetUpdateError.message}`,
-        },
-        { status: 500 }
       );
     }
 
     return NextResponse.json(
       {
-        message: "Jadwal penugasan distribusi berhasil dibuat.",
+        message: "Rute distribusi baru berhasil dibuat dan menunggu verifikasi.",
         distribution: newDistribution,
       },
       { status: 201 }

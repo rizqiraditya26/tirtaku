@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useTransition } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -9,6 +8,7 @@ import {
   AlertTriangle,
   RefreshCw,
   MapPin,
+  Flame,
 } from "lucide-react";
 import type { City } from "@/types/database";
 
@@ -23,6 +23,7 @@ interface AvailableDriver {
   full_name: string;
   phone: string | null;
   city_id: string;
+  is_busy?: boolean;
 }
 
 interface AvailableFleet {
@@ -31,6 +32,7 @@ interface AvailableFleet {
   capacity_liter: number;
   city_id: string;
   owner_institution: string | null;
+  is_busy?: boolean;
 }
 
 interface AvailableWaterSource {
@@ -47,10 +49,20 @@ interface AvailableReport {
   city_id: string;
 }
 
+interface DroughtPredictionOption {
+  id: string;
+  village_name: string;
+  district_name: string | null;
+  latitude: number;
+  longitude: number;
+  probability_7d: number;
+  risk_level: string;
+  city_id: string;
+}
+
 export function CreateDistributionForm({
   role,
   currentCityId,
-  currentCityName,
 }: CreateDistributionFormProps) {
   const router = useRouter();
   const isSuperadmin = role === "superadmin";
@@ -59,12 +71,10 @@ export function CreateDistributionForm({
 
   // Form states
   const [cityId, setCityId] = useState<string>(currentCityId || "");
+  const [selectedPredictionId, setSelectedPredictionId] = useState<string>("");
   const [targetName, setTargetName] = useState("");
   const [targetAddress, setTargetAddress] = useState("");
   const [volumeLiter, setVolumeLiter] = useState("5000");
-  const [scheduledDate, setScheduledDate] = useState(
-    new Date().toISOString().split("T")[0]
-  );
   const [driverId, setDriverId] = useState("");
   const [fleetId, setFleetId] = useState("");
   const [waterSourceId, setWaterSourceId] = useState("");
@@ -79,10 +89,33 @@ export function CreateDistributionForm({
   const [availableFleets, setAvailableFleets] = useState<AvailableFleet[]>([]);
   const [availableWaterSources, setAvailableWaterSources] = useState<AvailableWaterSource[]>([]);
   const [availableReports, setAvailableReports] = useState<AvailableReport[]>([]);
+  const [droughtPredictions, setDroughtPredictions] = useState<DroughtPredictionOption[]>([]);
 
   const [loadingOptions, setLoadingOptions] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, startSubmitTransition] = useTransition();
+
+  // Reset semua field input rute distribusi
+  function resetForm() {
+    setSelectedPredictionId("");
+    setTargetName("");
+    setTargetAddress("");
+    setVolumeLiter("5000");
+    setDriverId("");
+    setFleetId("");
+    setWaterSourceId("");
+    setReportId("");
+    setLatitude("");
+    setLongitude("");
+    setNotes("");
+    setError(null);
+  }
+
+  // Handler Batal: bersihkan input dan kembali ke daftar
+  function handleCancel() {
+    resetForm();
+    router.push(`${basePath}/distributions`);
+  }
 
   // Load available options from API
   useEffect(() => {
@@ -118,6 +151,7 @@ export function CreateDistributionForm({
         if (data.availableFleets) setAvailableFleets(data.availableFleets);
         if (data.availableWaterSources) setAvailableWaterSources(data.availableWaterSources);
         if (data.availableReports) setAvailableReports(data.availableReports);
+        if (data.droughtPredictions) setDroughtPredictions(data.droughtPredictions);
       } catch (err: unknown) {
         if (ignore) return;
         console.error("Gagal load opsi distribusi:", err);
@@ -135,6 +169,37 @@ export function CreateDistributionForm({
     };
   }, [cityId, isSuperadmin]);
 
+  // Handler saat memilih wilayah dari dropdown prediksi kekeringan (Points 1 & 2)
+  function handleSelectPrediction(predId: string) {
+    setSelectedPredictionId(predId);
+    if (!predId) {
+      setTargetName("");
+      setTargetAddress("");
+      setLatitude("");
+      setLongitude("");
+      return;
+    }
+
+    const selected = droughtPredictions.find((p) => p.id === predId);
+    if (!selected) return;
+
+    // 1. Nama Lokasi
+    const locName = selected.district_name
+      ? `${selected.village_name}, Kec. ${selected.district_name}`
+      : selected.village_name;
+    setTargetName(locName);
+
+    // 2. Alamat Lengkap Otomatis
+    const addr = selected.district_name
+      ? `Kel. ${selected.village_name}, Kec. ${selected.district_name}`
+      : `Kel. ${selected.village_name}`;
+    setTargetAddress(addr);
+
+    // 3. Koordinat Latitude & Longitude Otomatis
+    setLatitude(selected.latitude !== null && selected.latitude !== undefined ? selected.latitude.toString() : "");
+    setLongitude(selected.longitude !== null && selected.longitude !== undefined ? selected.longitude.toString() : "");
+  }
+
   // Submit Handler
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -142,7 +207,7 @@ export function CreateDistributionForm({
 
     const cleanTarget = targetName.trim();
     if (!cleanTarget || cleanTarget.length < 3) {
-      setError("Nama target tujuan distribusi wajib diisi minimal 3 karakter.");
+      setError("Silakan pilih Nama Lokasi / Warga Tujuan dari daftar dropdown.");
       return;
     }
 
@@ -187,7 +252,6 @@ export function CreateDistributionForm({
             target_name: cleanTarget,
             target_address: targetAddress.trim() || null,
             volume_liter: volNum,
-            scheduled_date: scheduledDate,
             driver_id: driverId,
             fleet_id: fleetId,
             water_source_id: waterSourceId,
@@ -200,9 +264,10 @@ export function CreateDistributionForm({
 
         const data = await res.json();
         if (!res.ok) {
-          throw new Error(data.error || "Gagal menjadwalkan distribusi air.");
+          throw new Error(data.error || "Gagal membuat draft distribusi air.");
         }
 
+        resetForm();
         router.push(`${basePath}/distributions`);
         router.refresh();
       } catch (err: unknown) {
@@ -228,27 +293,27 @@ export function CreateDistributionForm({
     ? availableReports.filter((r) => r.city_id === cityId)
     : availableReports;
 
-  // Selected fleet capacity info
+  // Selected fleet info
   const selectedFleet = filteredFleets.find((f) => f.id === fleetId);
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
       {/* Tombol Kembali & Judul Halaman */}
       <div className="flex items-center gap-3">
-        <Link
-          href={`${basePath}/distributions`}
+        <button
+          type="button"
+          onClick={handleCancel}
           className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition shadow-2xs"
           title="Kembali ke Daftar Distribusi"
         >
           <ArrowLeft className="w-5 h-5" />
-        </Link>
+        </button>
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-            Jadwalkan Distribusi Air Bersih
+            Buat Rute Distribusi Air Bersih
           </h1>
           <p className="text-xs sm:text-sm text-slate-500">
-            Penugasan pengemudi dan armada untuk penyaluran bantuan air bersih
-            {currentCityName && !isSuperadmin ? ` • Wilayah ${currentCityName}` : ""}
+            Penetapan lokasi target tujuan dan alokasi sumber daya (status awal: Menunggu Verifikasi)
           </p>
         </div>
       </div>
@@ -258,7 +323,7 @@ export function CreateDistributionForm({
         <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-start gap-3 shadow-xs">
           <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5 text-rose-600" />
           <div>
-            <h4 className="font-bold">Gagal Menyimpan Jadwal</h4>
+            <h4 className="font-bold">Gagal Menyimpan Rute</h4>
             <p className="text-xs text-rose-600 mt-0.5">{error}</p>
           </div>
         </div>
@@ -271,7 +336,7 @@ export function CreateDistributionForm({
           <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
             <MapPin className="w-4 h-4 text-blue-600" />
             <h2 className="text-sm font-bold text-slate-900">
-              Lokasi & Target Tujuan Distribusi
+              Lokasi &amp; Target Tujuan Distribusi
             </h2>
           </div>
 
@@ -285,10 +350,7 @@ export function CreateDistributionForm({
                 value={cityId}
                 onChange={(e) => {
                   setCityId(e.target.value);
-                  setDriverId("");
-                  setFleetId("");
-                  setWaterSourceId("");
-                  setReportId("");
+                  resetForm();
                 }}
                 required
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
@@ -303,34 +365,34 @@ export function CreateDistributionForm({
             </div>
           )}
 
-          {/* Target Nama & Tanggal */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+          {/* Dropdown Wilayah dari Peta Prediksi Kekeringan (Point 1 & 2) */}
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
                 Nama Lokasi / Warga Tujuan <span className="text-rose-500">*</span>
               </label>
-              <input
-                type="text"
-                required
-                placeholder="Contoh: RT 03 RW 02 Kelurahan Pongangan"
-                value={targetName}
-                onChange={(e) => setTargetName(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
+              <span className="text-[11px] font-medium text-blue-600 flex items-center gap-1">
+                <Flame className="w-3 h-3 text-rose-500" />
+                <span>Urutan risiko tertinggi di atas</span>
+              </span>
             </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Tanggal Jadwal <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="date"
-                required
-                value={scheduledDate}
-                onChange={(e) => setScheduledDate(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
-              />
-            </div>
+            <select
+              value={selectedPredictionId}
+              onChange={(e) => handleSelectPrediction(e.target.value)}
+              required
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white font-medium text-slate-800"
+            >
+              <option value="">-- Pilih Nama Lokasi / Warga Tujuan --</option>
+              {droughtPredictions.map((pred) => (
+                <option key={pred.id} value={pred.id}>
+                  {pred.village_name}
+                  {pred.district_name ? `, Kec. ${pred.district_name}` : ""} — Peluang: {Math.round(pred.probability_7d)}% ({pred.risk_level.toUpperCase()})
+                </option>
+              ))}
+            </select>
+            <p className="text-[11px] text-slate-400 mt-1">
+              * Memilih wilayah akan otomatis mengisi alamat lengkap dan koordinat GPS berdasarkan data peta prediksi kekeringan.
+            </p>
           </div>
 
           {/* Alamat Lengkap */}
@@ -347,11 +409,11 @@ export function CreateDistributionForm({
             />
           </div>
 
-          {/* Koordinat GPS Opsional */}
+          {/* Koordinat GPS Otomatis / Opsional */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">
-                Latitude Target (Opsional)
+                Latitude Target (Otomatis / Opsional)
               </label>
               <input
                 type="number"
@@ -365,7 +427,7 @@ export function CreateDistributionForm({
 
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">
-                Longitude Target (Opsional)
+                Longitude Target (Otomatis / Opsional)
               </label>
               <input
                 type="number"
@@ -384,7 +446,7 @@ export function CreateDistributionForm({
           <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
             <Truck className="w-4 h-4 text-blue-600" />
             <h2 className="text-sm font-bold text-slate-900">
-              Penugasan Pengemudi, Armada & Sumber Air
+              Penugasan Pengemudi, Armada &amp; Sumber Air
             </h2>
           </div>
 
@@ -402,16 +464,26 @@ export function CreateDistributionForm({
                 placeholder="Contoh: 5000"
                 value={volumeLiter}
                 onChange={(e) => setVolumeLiter(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-mono font-bold focus:outline-none focus:ring-2 focus:ring-blue-500 pr-14"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-mono font-bold focus:outline-none focus:ring-2 focus:ring-blue-500 pr-14 text-slate-900"
               />
               <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">
                 Liter
               </span>
             </div>
             {selectedFleet && (
-              <p className="text-[11px] text-slate-500 mt-1">
-                Kapasitas armada terpilih: <span className="font-mono font-bold text-slate-800">{selectedFleet.capacity_liter.toLocaleString("id-ID")} Liter</span>
-              </p>
+              <div className="mt-1.5 space-y-0.5">
+                <p className="text-[11px] text-slate-500">
+                  Kapasitas tangki armada ({selectedFleet.plate_number}):{" "}
+                  <span className="font-mono font-bold text-slate-800">
+                    {selectedFleet.capacity_liter.toLocaleString("id-ID")} Liter
+                  </span>
+                </p>
+                {Number(volumeLiter) > selectedFleet.capacity_liter && (
+                  <p className="text-xs text-blue-600">
+                    * Kapasitas tangki berada di bawah target volume. Penyaluran dapat diselesaikan melalui pengiriman bertahap (multi-ritase).
+                  </p>
+                )}
+              </div>
             )}
           </div>
 
@@ -419,7 +491,7 @@ export function CreateDistributionForm({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Pengemudi (Driver Siap) <span className="text-rose-500">*</span>
+                Pengemudi (Driver) <span className="text-rose-500">*</span>
               </label>
               <select
                 value={driverId}
@@ -428,23 +500,21 @@ export function CreateDistributionForm({
                 disabled={loadingOptions}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white disabled:bg-slate-50"
               >
-                <option value="" disabled>-- Pilih Pengemudi Siaga --</option>
+                <option value="" disabled>-- Pilih Pengemudi --</option>
                 {filteredDrivers.map((d) => (
                   <option key={d.id} value={d.id}>
-                    {d.full_name} {d.phone ? `(${d.phone})` : ""}
+                    {d.full_name} {d.phone ? `(${d.phone})` : ""} {d.is_busy ? "• [Sedang Bertugas]" : "• [Siaga]"}
                   </option>
                 ))}
               </select>
-              {filteredDrivers.length === 0 && !loadingOptions && (
-                <p className="text-[11px] text-amber-600 mt-1">
-                  * Tidak ada driver aktif yang berstatus bebas tugas di kota ini.
-                </p>
-              )}
+              <p className="text-[11px] text-slate-400 mt-1">
+                * Pengemudi dapat dipilih bersamaan di beberapa draft sebelum dijadwalkan.
+              </p>
             </div>
 
             <div>
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Unit Armada (Siaga Tersedia) <span className="text-rose-500">*</span>
+                Unit Armada Truk Tangki <span className="text-rose-500">*</span>
               </label>
               <select
                 value={fleetId}
@@ -456,73 +526,65 @@ export function CreateDistributionForm({
                 <option value="" disabled>-- Pilih Armada Tangki --</option>
                 {filteredFleets.map((f) => (
                   <option key={f.id} value={f.id}>
-                    {f.plate_number} ({f.capacity_liter.toLocaleString("id-ID")} L) {f.owner_institution ? `- ${f.owner_institution}` : ""}
+                    {f.plate_number} ({f.capacity_liter.toLocaleString("id-ID")} L) {f.is_busy ? "• [Sedang Bertugas]" : "• [Siaga Tersedia]"}
                   </option>
                 ))}
               </select>
-              {filteredFleets.length === 0 && !loadingOptions && (
-                <p className="text-[11px] text-amber-600 mt-1">
-                  * Tidak ada unit armada berstatus tersedia di kota ini.
-                </p>
-              )}
+              <p className="text-[11px] text-slate-400 mt-1">
+                * Kapasitas tangki diperbolehkan di bawah target realisasi.
+              </p>
             </div>
           </div>
 
-          {/* Grid: Sumber Air & Tautan Laporan */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Titik Pengambilan Sumber Air (Aman / Normal) <span className="text-rose-500">*</span>
-              </label>
-              <select
-                value={waterSourceId}
-                onChange={(e) => setWaterSourceId(e.target.value)}
-                required
-                disabled={loadingOptions}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white disabled:bg-slate-50"
-              >
-                <option value="" disabled>-- Pilih Sumber Air --</option>
-                {filteredSources.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} (Status: {s.status})
-                  </option>
-                ))}
-              </select>
-              {filteredSources.length === 0 && !loadingOptions && (
-                <p className="text-[11px] text-amber-600 mt-1">
-                  * Belum ada sumber air terdaftar berstatus normal atau aman di kota ini.
-                </p>
-              )}
-            </div>
+          {/* Sumber Air Pengambilan */}
+          <div>
+            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+              Sumber Air Pasokan (Aman / Normal) <span className="text-rose-500">*</span>
+            </label>
+            <select
+              value={waterSourceId}
+              onChange={(e) => setWaterSourceId(e.target.value)}
+              required
+              disabled={loadingOptions}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white disabled:bg-slate-50"
+            >
+              <option value="" disabled>-- Pilih Titik Ambil Air Bersih --</option>
+              {filteredSources.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} (Status: {s.status.toUpperCase()})
+                </option>
+              ))}
+            </select>
+          </div>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Tautkan Laporan Kekeringan (Opsional)
-              </label>
-              <select
-                value={reportId}
-                onChange={(e) => setReportId(e.target.value)}
-                disabled={loadingOptions}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white disabled:bg-slate-50"
-              >
-                <option value="">-- Tidak Ditautkan ke Laporan --</option>
-                {filteredReports.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.reporter_name} - {r.address}
-                  </option>
-                ))}
-              </select>
-            </div>
+          {/* Laporan Terkait (Opsional) */}
+          <div>
+            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+              Tautkan ke Laporan Aduan Warga (Opsional)
+            </label>
+            <select
+              value={reportId}
+              onChange={(e) => setReportId(e.target.value)}
+              disabled={loadingOptions}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white disabled:bg-slate-50"
+            >
+              <option value="">-- Tidak ditautkan ke laporan aduan --</option>
+              {filteredReports.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.reporter_name} — {r.address}
+                </option>
+              ))}
+            </select>
           </div>
 
           {/* Catatan Distribusi */}
           <div>
             <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-              Catatan Lapangan & Instruksi Khusus
+              Catatan Khusus Operasional (Opsional)
             </label>
             <textarea
               rows={2}
-              placeholder="Instruksi rute khusus, kontak penanggung jawab warga setempat, dll..."
+              placeholder="Contoh: Akses gang sempit, disalurkan ke tandon masjid RT 03"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -532,25 +594,24 @@ export function CreateDistributionForm({
 
         {/* Action Buttons */}
         <div className="flex items-center justify-end gap-3 pt-2">
-          <Link
-            href={`${basePath}/distributions`}
-            className="px-5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 transition"
+          <button
+            type="button"
+            onClick={handleCancel}
+            className="px-5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition"
           >
             Batal
-          </Link>
+          </button>
           <button
             type="submit"
             disabled={isSubmitting || loadingOptions}
-            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold transition shadow-xs disabled:opacity-50"
+            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition shadow-xs disabled:opacity-50"
           >
             {isSubmitting ? (
-              <>
-                <RefreshCw className="w-4 h-4 animate-spin" />
-                <span>Menyimpan Jadwal...</span>
-              </>
+              <RefreshCw className="w-4 h-4 animate-spin" />
             ) : (
-              <span>Simpan Jadwal Distribusi</span>
+              <Truck className="w-4 h-4" />
             )}
+            <span>Simpan Rute (Menunggu Verifikasi)</span>
           </button>
         </div>
       </form>

@@ -418,22 +418,27 @@ Soft Delete & Pemulihan (Restorasi):
 
 Akses: superadmin (cakupan nasional), admin, officer. Superadmin memilih kota aktif saat membuat distribusi; admin/officer memakai kota profil.
 
-Kolom: kode/ID ringkas, tujuan, driver, armada, sumber air, tanggal jadwal, volume rencana, volume aktual, status.  
-Filter: status, tanggal, driver.  
-Detail menampilkan seluruh field distribusi dan tautan ke sumber/laporan/armada/driver bila relasi masih ada.
+Kolom tabel: kode/ID ringkas, tujuan, driver, armada, sumber air, tanggal jadwal, volume rencana, volume aktual, status, dan aksi (hanya view detail). Aksi penjadwalan (untuk status menunggu verifikasi) dan pembatalan distribusi hanya dapat diakses melalui dialog modal view detail.  
+Filter: status (`Semua`, `Menunggu Verifikasi`, `Dijadwalkan`, `Dalam Proses`, `Selesai`, `Dibatalkan`), tanggal, driver, kota (superadmin).  
+Detail menampilkan seluruh field distribusi dan tautan ke sumber/laporan/armada/driver bila relasi masih ada.  
+Fleksibilitas Kapasitas Armada: Diperbolehkan memilih armada dengan kapasitas tangki di bawah target volume realisasi (mendukung operasi bertahap / multi-ritase).
 
-Form buat distribusi:
-- Nama tujuan dan alamat tujuan.
+Form buat rute baru (`/distributions/new`):
+- Nama Lokasi / Warga Tujuan: Dropdown wilayah yang mengambil data dari peta prediksi risiko kekeringan (`drought_predictions`), diurutkan berdasarkan peluang kekeringan tertinggi di urutan teratas.
+- Pengisian otomatis alamat lengkap, latitude, dan longitude berdasarkan wilayah yang dipilih (dapat disunting manual oleh pengguna).
 - Volume rencana (liter).
-- Tanggal jadwal.
-- Driver aktif satu kota.
-- Armada tersedia satu kota.
-- Sumber air aman satu kota.
+- Driver aktif satu kota (dapat dipilih bersamaan di beberapa draf menunggu verifikasi).
+- Armada tersedia satu kota (dapat dipilih bersamaan di beberapa draf menunggu verifikasi).
+- Sumber air aman atau normal satu kota.
 - Laporan terkait (opsional).
-- Koordinat tujuan (opsional, berpasangan).
-- Catatan.
+- Catatan operasional.
+(Catatan: Inputan Tanggal Jadwal dihapus saat pembuatan rute baru; tanggal ditentukan saat tahap verifikasi/penjadwalan).
 
-Status awal “Dijadwalkan”. Untuk admin/officer, `city_id` diisi server dari profil; superadmin memilih kota aktif dan server memvalidasinya. `created_by` selalu diisi dari actor tervalidasi di server. Setelah penjadwalan aktif, sinkronkan status armada menjadi “Bertugas” melalui alur server yang dapat menangani kegagalan parsial. Tidak ada delete. Aksi cancel memakai dialog konfirmasi.
+Status awal: “Menunggu Verifikasi” (`menunggu_verifikasi`).
+- Pada status ini, armada tetap berstatus 'tersedia' dan pengemudi belum dikunci eksklusif sehingga dapat dipilih pada jadwal draft lain.
+- Pada tahap verifikasi: Admin/Officer/Superadmin melihat data, lalu dapat memilih "Jadwalkan Distribusi" atau "Batalkan".
+- Saat menjadwalkan: Pengguna menentukan tanggal jadwal (`scheduled_date`), dan memilih/mengganti driver atau armada apabila driver/armada yang sebelumnya dipilih sudah digunakan oleh jadwal lain yang berstatus `dijadwalkan` atau `proses`.
+- Setelah dijadwalkan, status berubah menjadi `dijadwalkan`, armada disinkronkan menjadi `bertugas`, dan tugas muncul di menu tugas driver terkait.
 
 ### 5.10 Tugas driver — `/driver/tasks`
 
