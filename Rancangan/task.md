@@ -488,7 +488,7 @@ Hak di atas harus divalidasi pada server dan RLS. Jangan mengandalkan penyembuny
   3. Kondisi Debit (`kecil`, `sedang`, `besar`)
   4. Status Verifikasi (`menunggu_verifikasi`, `terverifikasi`, `ditolak`)
   5. Waktu Dibuat (Format: "Hari ini, [jam] WIB", "Kemarin, [jam] WIB", atau "[tgl] [bln] [thn], [jam] WIB")
-  6. Aksi (Lihat Detail [Modal], Verifikasi, Tolak)
+  6. Aksi (Hanya tombol Detail [Modal]; aksi Verifikasi dan Tolak berada di dalam Modal View Detail)
 - [x] Verifikasi build dan lint bebas error.
 
 **Kriteria selesai:** input pengujian laporan berjalan dengan 4 input wajib + 1 opsional, status alur verifikasi (`menunggu_verifikasi`, `terverifikasi`, `ditolak`) berfungsi, dan kolom tabel laporan sesuai spesifikasi pengujian.
