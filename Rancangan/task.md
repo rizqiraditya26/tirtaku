@@ -295,7 +295,7 @@ Catatan keamanan penting:
 - `/superadmin/dashboard` — ringkasan nasional, total kota, pengguna dan data operasional lintas kota.
 - `/superadmin/cities` — daftar, tambah, ubah dan aktif/nonaktif kota. Tidak ada delete.
 - `/superadmin/users` — kelola profil admin/officer/driver lintas kota; buat Auth user dan profile melalui server. Jangan sediakan pembuatan superadmin kedua.
-- Modul `/water-sources`, `/reports`, `/fleets`, `/distributions`, `/map`, `/analytics` tersedia dalam cakupan nasional. Superadmin dapat memilih kota aktif sebagai filter/konteks tulis; server memvalidasi kota pilihan. Hak akses lintas kota sesuai policy RLS superadmin.
+- Modul `/water-sources`, `/reports`, `/fleets`, `/distributions`, `/map` tersedia dalam cakupan nasional. Superadmin dapat memilih kota aktif sebagai filter/konteks tulis; server memvalidasi kota pilihan. Hak akses lintas kota sesuai policy RLS superadmin.
 
 ### Admin dan Officer
 
@@ -310,7 +310,6 @@ Catatan keamanan penting:
 - `/fleets`, `/fleets/new`, `/fleets/[id]` — armada. Tambah/hapus admin; ubah admin/officer.
 - `/distributions`, `/distributions/new`, `/distributions/[id]` — penugasan dan pemantauan distribusi.
 - `/map` — marker dari data yang memiliki koordinat.
-- `/analytics` — ringkasan/grafik dari tabel yang tersedia.
 
 ### Driver
 
@@ -561,7 +560,7 @@ Hak di atas harus divalidasi pada server dan RLS. Jangan mengandalkan penyembuny
 
 **Kriteria selesai:** satu alur penjadwalan → driver melihat tugas → proses → input volume aktual → selesai; pembatalan admin; tidak ada tugas ganda untuk driver/armada.
 
-### Tahap 9 — Dashboard, peta prediksi kekeringan, dan analitik
+### Tahap 9 — Dashboard dan peta prediksi kekeringan
 
 - [x] Dashboard kota (`/admin`, `/officer`, `/dashboard`):
   - Mengagregasi metrik KPI operasional kota:
@@ -606,12 +605,9 @@ Hak di atas harus divalidasi pada server dan RLS. Jangan mengandalkan penyembuny
     * Pembatasan peta geografis ketat (`maxBounds` dan `maxBoundsViscosity: 1.0`):
       - Admin / Officer / Driver: Peta dikunci pada wilayah administratif kota operasional (`minZoom: 11`), tidak dapat digeser atau diperkecil keluar kota.
       - Superadmin: Peta dibatasi dalam batas teritorial Indonesia (`INDONESIA_BOUNDS`, `minZoom: 5`), tidak dapat digeser atau diperkecil keluar batas negara Indonesia.
-- [x] Modul Analitik & Statistik (`/analytics`, `/admin/analytics`, `/officer/analytics`, `/superadmin/analytics`):
-  - Grafik tren berbasis tanggal aktual: tren laporan per `created_at`, tren distribusi per `scheduled_date` dan status.
-  - Perbandingan efektivitas volume: Total Volume Rencana vs Realisasi Aktual.
-  - Grafik komposisi: status sumber air, kesiapsiagaan armada, tingkat keparahan laporan, dan status distribusi.
 - [x] Integrasi Navigasi dan AppShell:
   - Menu Peta di sidebar mengarah ke Peta Prediksi Risiko Kekeringan.
+  - Modul Analitik (`/analytics`) telah dihapus secara menyeluruh atas arahan penyederhanaan operasional antarmuka.
 - [x] Verifikasi lint dan build bebas error.
 
 **Kriteria selesai:** migrasi tabel `drought_predictions` berhasil di Supabase, form input parameter dapat menyimpan data, trigger otomatis menghitung peluang dan SHAP breakdown, peta menampilkan titik prediksi sesuai horizon 7/14/21 hari, dan panel Explainable AI menyajikan kontribusi faktor secara interaktif.

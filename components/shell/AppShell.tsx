@@ -11,7 +11,6 @@ import {
   Waves,
   AlertTriangle,
   Map,
-  BarChart3,
   User,
   LogOut,
   Loader2,
@@ -175,12 +174,6 @@ export function AppShell({ user, children }: AppShellProps) {
               icon: Map,
               description: "Prediksi risiko 7, 14, 21 hari",
             },
-            {
-              label: "Analitik",
-              href: "/superadmin/analytics",
-              icon: BarChart3,
-              description: "Statistik & ringkasan",
-            },
           ],
         },
       ];
@@ -243,12 +236,6 @@ export function AppShell({ user, children }: AppShellProps) {
               icon: Map,
               description: "Prakiraan risiko 7, 14, 21 hari",
             },
-            {
-              label: "Analitik",
-              href: "/admin/analytics",
-              icon: BarChart3,
-              description: "Ringkasan data kota",
-            },
           ],
         },
       ];
@@ -300,12 +287,6 @@ export function AppShell({ user, children }: AppShellProps) {
               icon: Map,
               description: "Prakiraan risiko 7, 14, 21 hari",
             },
-            {
-              label: "Analitik",
-              href: "/officer/analytics",
-              icon: BarChart3,
-              description: "Statistik & data kota",
-            },
           ],
         },
       ];
@@ -345,7 +326,6 @@ export function AppShell({ user, children }: AppShellProps) {
     if (pathname === "/admin") return "Dashboard Kota";
     if (pathname === "/officer") return "Dashboard Petugas";
     if (pathname.includes("/map")) return "Peta Prediksi Risiko Kekeringan";
-    if (pathname.includes("/analytics")) return "Analitik & Statistik";
     if (pathname === "/admin/users/new") return "Tambah Pengguna";
     if (pathname.includes("/admin/users/") && pathname.endsWith("/edit")) return "Edit Pengguna";
     if (pathname.includes("/reports/new")) return "Catat Laporan Baru";

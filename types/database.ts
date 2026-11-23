@@ -849,24 +849,3 @@ export interface CityDashboardStats {
     volume_liter: number;
   }>;
 }
-
-export interface AnalyticsData {
-  cityName?: string;
-  isNational?: boolean;
-  reportsTrend: Array<{ date: string; count: number }>;
-  distributionsTrend: Array<{
-    date: string;
-    dijadwalkan: number;
-    proses: number;
-    selesai: number;
-    dibatalkan: number;
-  }>;
-  waterSourcesComposition: {
-    status: { aman: number; waspada: number; kritis: number; menunggu_verifikasi: number };
-    condition: { normal: number; waspada: number; kritis: number; belum_diketahui: number };
-  };
-  fleetsComposition: { tersedia: number; bertugas: number; pemeliharaan: number };
-  reportsSeverityComposition: { darurat: number; tinggi: number; sedang: number; rendah: number };
-  distributionsStatusComposition: { dijadwalkan: number; proses: number; selesai: number; dibatalkan: number };
-  volumeComparison: { planned: number; actual: number };
-}

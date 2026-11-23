@@ -90,7 +90,6 @@ Indikator Aktif Sidebar: Untuk item navigasi tingkat atas di sidebar (seperti `/
 - Armada (nasional)
 - Distribusi (nasional)
 - Peta
-- Analitik
 
 **Admin (Sidebar):**
 - Dashboard (`/admin`)
@@ -100,7 +99,6 @@ Indikator Aktif Sidebar: Untuk item navigasi tingkat atas di sidebar (seperti `/
 - Armada
 - Distribusi
 - Peta
-- Analitik
 
 **Officer (Sidebar):**
 - Dashboard
@@ -109,7 +107,6 @@ Indikator Aktif Sidebar: Untuk item navigasi tingkat atas di sidebar (seperti `/
 - Armada
 - Distribusi
 - Peta
-- Analitik
 
 **Driver (Bottom Navigation Bar):**
 - Tugas Distribusi (`/driver`)
@@ -532,12 +529,7 @@ Halaman ini menggantikan peta operasional sebelumnya di rute `/map`, `/admin/map
 #### F. Integrasi Dashboard
 - Dashboard utama menampilkan ringkasan peta prediksi risiko kekeringan berdampingan dengan indikator kesiapan sumber air dan armada tangki.
 
-### 5.12 Analitik — `/analytics`
-
-Grafik yang diperbolehkan: jumlah laporan per tanggal dibuat; jumlah distribusi per tanggal jadwal/status; total volume rencana/aktual; komposisi sumber/armada/distribusi saat ini.  
-Jangan tampilkan grafik perubahan level air, riwayat status sumber, waktu respon petugas, atau tren notifikasi karena data historisnya belum disimpan.
-
-### 5.13 Profil — `/profile`
+### 5.12 Profil — `/profile`
 
 - Nama lengkap, nomor telepon, email login (read-only bila diambil dari Auth).
 - Edit nama/telepon.
