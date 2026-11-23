@@ -353,7 +353,10 @@ export function AppShell({ user, children }: AppShellProps) {
     if (pathname.includes("/water-sources/") && pathname.includes("/measurements/new")) return "Catat Pengukuran";
     if (pathname.includes("/water-sources/")) return "Detail Sumber Air";
     if (pathname.includes("/water-sources")) return "Sumber Air";
-    if (pathname === "/driver") return "Tugas Distribusi";
+    if (pathname.includes("/distributions/new")) return "Jadwalkan Distribusi";
+    if (pathname.includes("/distributions")) return "Distribusi Air";
+    if (pathname.includes("/fleets")) return "Armada Tangki";
+    if (pathname.startsWith("/driver")) return "Tugas Distribusi";
     return "TIRTAKu";
   };
 

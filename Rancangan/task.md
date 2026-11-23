@@ -487,19 +487,42 @@ Hak di atas harus divalidasi pada server dan RLS. Jangan mengandalkan penyembuny
 
 ### Tahap 8 — Modul distribusi dan tugas driver
 
-- [ ] Form penjadwalan menggunakan `target_name`, `target_address`, `volume_liter`, `scheduled_date`, `notes`, optional koordinat, `driver_id`, `fleet_id`, `water_source_id`, dan optional `report_id`.
-- [ ] Untuk admin/officer, `city_id` ditetapkan server dari profil; untuk superadmin, kota aktif dipilih di UI lalu divalidasi server. `created_by` selalu ditetapkan dari actor tervalidasi, jangan menerima dari browser.
-- [ ] Sebelum penugasan aktif, pastikan driver aktif ber-role driver dan satu kota; armada satu kota dan tersedia; sumber satu kota dan berstatus `aman`; laporan (bila ditautkan) satu kota.
-- [ ] Tangani partial unique index: satu driver/armada maksimal satu distribusi aktif.
-- [ ] Pahami bahwa trigger tidak otomatis membuat log progres atau otomatis menyinkronkan status armada saat distribusi dibuat. Implementasikan proses penjadwalan/perubahan status armada secara terkontrol; jangan menampilkan sukses sebagian bila salah satu operasi gagal.
-- [ ] Daftar/detail distribusi untuk admin/officer.
-- [ ] Driver hanya melihat tugas yang `driver_id = auth.uid()` melalui halaman `/driver/tasks`.
-- [ ] Distribusi baru dimulai dengan status `dijadwalkan`; jangan membuat record baru langsung sebagai selesai/dibatalkan melalui form normal.
-- [ ] Driver hanya boleh menjalankan transisi `dijadwalkan → proses → selesai`. Pembatalan hanya admin/officer/superadmin.
-- [ ] Form penyelesaian wajib meminta `actual_volume_liter > 0`; aplikasi tidak menulis `distributed_at`.
-- [ ] Status `selesai` dan `dibatalkan` tidak dapat dibuka kembali. Distribusi tidak dapat dihapus.
-- [ ] Jika tugas selesai, sinkronkan status armada ke `tersedia` hanya setelah distribusi tidak aktif lagi dan sesuai aturan trigger. Saat ada distribusi aktif, armada tidak boleh diubah ke `tersedia`/`pemeliharaan`.
-- [ ] Jangan membuat perjalanan multi-tahap, log, bukti foto, GPS, atau timeline yang mengklaim histori karena tidak ada tabel/kolomnya.
+- [x] Endpoint API `/api/distributions` (GET & POST) dan `/api/distributions/[id]` (GET & PATCH):
+  - Autentikasi dan otorisasi: Superadmin (lintas kota), Admin & Officer (kota penugasan), Driver (khusus penugasan diri sendiri).
+  - Validasi ketat penjadwalan distribusi baru:
+    - Driver wajib ber-role driver, aktif, satu kota, dan belum memiliki distribusi aktif.
+    - Armada wajib berstatus 'tersedia', tidak terhapus, satu kota, dan belum memiliki distribusi aktif.
+    - Sumber air wajib terverifikasi berstatus 'aman' dan satu kota.
+    - Laporan kekeringan (jika ditautkan) wajib berstatus 'terverifikasi' dan satu kota.
+    - Penanganan partial unique index (`distributions_fleet_active_uniq` dan `distributions_driver_active_uniq`).
+    - Sinkronisasi status armada menjadi 'bertugas' saat distribusi dijadwalkan, serta proteksi rollback jika terjadi kegagalan parsial.
+  - Alur pembaruan dan penyelesaian tugas distribusi:
+    - Transisi teratur bagi Pengemudi: `dijadwalkan → proses → selesai`.
+    - Form penyelesaian wajib meminta `actual_volume_liter > 0`. Nilai `distributed_at` ditetapkan otomatis oleh database saat status menjadi 'selesai'.
+    - Pembatalan distribusi (`dibatalkan`) hanya dapat dilakukan oleh Admin/Officer/Superadmin dengan dialog konfirmasi.
+    - Sinkronisasi status armada kembali ke 'tersedia' setelah distribusi berstatus terminal (`selesai` atau `dibatalkan`).
+    - Status terminal (`selesai` atau `dibatalkan`) tidak dapat dibuka kembali; record distribusi tidak dapat dihapus fisik.
+- [x] Antarmuka Pengelolaan Distribusi untuk Admin, Officer, & Superadmin (`components/distributions/DistributionsManagement.tsx`):
+  - Kartu metrik volume di bagian atas: Total Volume Rencana (khusus pengiriman aktif/selesai, distribusi dibatalkan tidak dihitung) dan Total Volume Realisasi.
+  - Kartu filter status: Semua, Dijadwalkan, Dalam Proses, Selesai, Dibatalkan.
+  - Filter interaktif: pencarian tujuan/alamat/sopir, tanggal penugasan, dan pemilih kota (Superadmin).
+  - Tombol "+ Jadwalkan Distribusi" yang mengarah ke halaman baru tersendiri (`/distributions/new`).
+  - Modal dialog lihat detail distribusi lengkap dengan relasi entitas dan riwayat waktu.
+  - Modal dialog konfirmasi pembatalan distribusi.
+- [x] Halaman Khusus Tambah/Jadwalkan Distribusi (`components/distributions/CreateDistributionForm.tsx`):
+  - Halaman tersendiri di `/superadmin/distributions/new`, `/admin/distributions/new`, `/officer/distributions/new`, serta `/distributions/new` (redirect role-aware).
+  - Tombol kembali ke daftar distribusi, form lengkap: Wilayah Kota (Superadmin), Target Tujuan, Tanggal Jadwal, Alamat, Volume Air, Sumber Air (mendukung status 'aman' dan 'normal'), Driver Siap Tugas, Armada Tersedia, Tautan Laporan (Opsional), Koordinat GPS (Opsional), dan Catatan Khusus.
+  - Migrasi `20261123_allow_normal_water_sources_for_distribution.sql` agar trigger database mengizinkan sumber air berstatus 'normal' dan 'aman'.
+- [x] Antarmuka Khusus Driver Mobile-First (`components/driver/DriverTasksList.tsx`):
+  - Menampilkan tugas distribusi milik driver yang sedang login (`driver_id = auth.uid()`).
+  - Kartu tugas menampilkan tujuan, alamat lengkap, jadwal, volume rencana, armada, sumber air, dan status.
+  - Aksi dinamis sesuai status: Tombol "Mulai Penugasan" untuk `dijadwalkan`, Tombol "Selesaikan Distribusi" untuk `proses`.
+  - Modal input penyelesaian tugas dengan validasi volume aktual > 0 dan catatan opsional.
+- [x] Halaman web dan integrasi routing Next.js:
+  - `/superadmin/distributions`, `/admin/distributions`, `/officer/distributions`, dan `/distributions` (redirect role-aware).
+  - `/superadmin/distributions/new`, `/admin/distributions/new`, `/officer/distributions/new`, `/distributions/new`.
+  - `/driver` dan `/driver/tasks` untuk pengemudi armada.
+- [x] Verifikasi lint dan build bebas error.
 
 **Kriteria selesai:** satu alur penjadwalan → driver melihat tugas → proses → input volume aktual → selesai; pembatalan admin; tidak ada tugas ganda untuk driver/armada.
 

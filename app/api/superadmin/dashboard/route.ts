@@ -172,11 +172,10 @@ export async function GET() {
     // Tabel belum dimigrasi, gunakan array kosong
   }
 
-  // 7. Hitung Volume Distribusi
-  const totalPlannedVolume = distributionsList.reduce(
-    (acc, d) => acc + (Number(d.volume_liter) || 0),
-    0
-  );
+  // 7. Hitung Volume Distribusi (tidak termasuk distribusi dibatalkan)
+  const totalPlannedVolume = distributionsList
+    .filter((d) => d.status !== "dibatalkan")
+    .reduce((acc, d) => acc + (Number(d.volume_liter) || 0), 0);
   const totalActualVolume = distributionsList
     .filter((d) => d.status === "selesai")
     .reduce((acc, d) => acc + (Number(d.actual_volume_liter) || 0), 0);
@@ -206,10 +205,9 @@ export async function GET() {
       (d) => d.status === "selesai"
     ).length;
 
-    const plannedVol = cityDistributions.reduce(
-      (acc, d) => acc + (Number(d.volume_liter) || 0),
-      0
-    );
+    const plannedVol = cityDistributions
+      .filter((d) => d.status !== "dibatalkan")
+      .reduce((acc, d) => acc + (Number(d.volume_liter) || 0), 0);
     const actualVol = cityDistributions
       .filter((d) => d.status === "selesai")
       .reduce((acc, d) => acc + (Number(d.actual_volume_liter) || 0), 0);

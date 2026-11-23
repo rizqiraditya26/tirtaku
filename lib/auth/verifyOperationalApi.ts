@@ -14,21 +14,24 @@ export interface OperationalApiAuthResult {
   isSuperadmin: boolean;
   isAdmin: boolean;
   isOfficer: boolean;
+  isDriver?: boolean;
 }
 
 /**
- * Memvalidasi hak akses peran operasional (Superadmin, Admin, Officer) untuk API Route Handlers.
+ * Memvalidasi hak akses peran operasional (Superadmin, Admin, Officer, atau Driver opsional) untuk API Route Handlers.
  *
  * Aturan verifikasi:
  * 1. Memeriksa sesi dan token via getClaims().
  * 2. Mengambil profil dari database profiles (sumber kebenaran role).
  * 3. Memastikan profil aktif (is_active = true).
- * 4. Memastikan role pemanggil salah satu dari: 'superadmin', 'admin', 'officer'.
- * 5. Untuk admin dan officer: wajib memiliki penugasan city_id, dan kota harus berstatus
+ * 4. Memastikan role pemanggil salah satu dari: 'superadmin', 'admin', 'officer' (atau 'driver' jika allowDriver = true).
+ * 5. Untuk admin, officer, dan driver: wajib memiliki penugasan city_id, dan kota harus berstatus
  *    aktif serta belum dihapus (cities.is_active = true AND cities.deleted_at IS NULL).
  * 6. Untuk superadmin: memiliki cakupan nasional (cityId null atau opsional filter).
  */
-export async function verifyOperationalApi(): Promise<OperationalApiAuthResult> {
+export async function verifyOperationalApi(options?: {
+  allowDriver?: boolean;
+}): Promise<OperationalApiAuthResult> {
   const supabase = await createClient();
   const { data: claimsData, error: claimsError } =
     await supabase.auth.getClaims();
@@ -39,6 +42,7 @@ export async function verifyOperationalApi(): Promise<OperationalApiAuthResult> 
       isSuperadmin: false,
       isAdmin: false,
       isOfficer: false,
+      isDriver: false,
       errorResponse: {
         message: "Sesi tidak valid atau telah berakhir. Silakan login kembali.",
         status: 401,
@@ -78,6 +82,7 @@ export async function verifyOperationalApi(): Promise<OperationalApiAuthResult> 
       isSuperadmin: false,
       isAdmin: false,
       isOfficer: false,
+      isDriver: false,
       errorResponse: {
         message: "Profil akun tidak ditemukan dalam sistem.",
         status: 403,
@@ -91,6 +96,7 @@ export async function verifyOperationalApi(): Promise<OperationalApiAuthResult> 
       isSuperadmin: false,
       isAdmin: false,
       isOfficer: false,
+      isDriver: false,
       errorResponse: {
         message: "Akun Anda berstatus nonaktif. Akses ditolak.",
         status: 403,
@@ -102,13 +108,18 @@ export async function verifyOperationalApi(): Promise<OperationalApiAuthResult> 
   const isSuperadmin = role === "superadmin";
   const isAdmin = role === "admin";
   const isOfficer = role === "officer";
+  const isDriver = role === "driver";
 
-  if (!isSuperadmin && !isAdmin && !isOfficer) {
+  const isRoleAllowed =
+    isSuperadmin || isAdmin || isOfficer || (options?.allowDriver && isDriver);
+
+  if (!isRoleAllowed) {
     return {
       authorized: false,
       isSuperadmin: false,
       isAdmin: false,
       isOfficer: false,
+      isDriver: false,
       errorResponse: {
         message:
           "Akses ditolak. Fitur operasional ini hanya dapat diakses oleh Administrator, Petugas, atau Superadmin.",
@@ -124,6 +135,7 @@ export async function verifyOperationalApi(): Promise<OperationalApiAuthResult> 
       isSuperadmin: true,
       isAdmin: false,
       isOfficer: false,
+      isDriver: false,
       role: "superadmin",
       cityId: null,
       cityName: "Nasional",
@@ -139,7 +151,7 @@ export async function verifyOperationalApi(): Promise<OperationalApiAuthResult> 
     };
   }
 
-  // Untuk Admin & Officer: wajib ada city_id yang valid & aktif
+  // Untuk Admin, Officer, dan Driver: wajib ada city_id yang valid & aktif
   const cityId = profile.city_id;
   if (!cityId) {
     return {
@@ -147,6 +159,7 @@ export async function verifyOperationalApi(): Promise<OperationalApiAuthResult> 
       isSuperadmin: false,
       isAdmin: false,
       isOfficer: false,
+      isDriver: false,
       errorResponse: {
         message:
           "Akun operasional tidak memiliki penugasan wilayah kota. Akses ditolak.",
@@ -168,6 +181,7 @@ export async function verifyOperationalApi(): Promise<OperationalApiAuthResult> 
       isSuperadmin: false,
       isAdmin: false,
       isOfficer: false,
+      isDriver: false,
       errorResponse: {
         message:
           "Wilayah operasional kota tidak ditemukan dalam sistem. Akses ditolak.",
@@ -182,6 +196,7 @@ export async function verifyOperationalApi(): Promise<OperationalApiAuthResult> 
       isSuperadmin: false,
       isAdmin: false,
       isOfficer: false,
+      isDriver: false,
       errorResponse: {
         message: `Wilayah operasional ${cityData.name} saat ini berstatus nonaktif atau telah dihapus. Akses operasional ditangguhkan.`,
         status: 403,
@@ -194,6 +209,7 @@ export async function verifyOperationalApi(): Promise<OperationalApiAuthResult> 
     isSuperadmin: false,
     isAdmin,
     isOfficer,
+    isDriver,
     role,
     cityId,
     cityName: cityData.name,

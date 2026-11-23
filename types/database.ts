@@ -652,20 +652,28 @@ export interface WaterDistribution {
   city_name?: string;
   driver_id?: string | null;
   driver_name?: string | null;
+  driver_phone?: string | null;
   fleet_id?: string | null;
   fleet_plate_number?: string | null;
+  fleet_capacity_liter?: number | null;
+  water_source_id?: string | null;
+  water_source_name?: string | null;
+  report_id?: string | null;
+  report_reporter_name?: string | null;
+  report_address?: string | null;
   target_name: string;
   target_address?: string | null;
   volume_liter: number;
   // Wajib diisi (> 0) sebelum status dapat berubah menjadi "selesai". task.md §3.6
   actual_volume_liter?: number | null;
   status: DistributionStatus;
-  latitude: number;
-  longitude: number;
+  latitude?: number | null;
+  longitude?: number | null;
   scheduled_date?: string;
   notes?: string | null;
   distributed_at?: string | null;
   created_by?: string | null;
+  created_by_name?: string | null;
   created_at?: string;
   updated_at?: string;
 }
