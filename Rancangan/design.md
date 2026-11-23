@@ -401,9 +401,9 @@ Form tambah & edit armada:
 - **Lembaga Pemilik** (inputan teks, contoh: BPBD, PDAM, PMI).
 - **Kapasitas Tangki Air** (liter, wajib angka positif > 0).
 - **Lokasi Pangkalan** (inputan teks lokasi pos/pangkalan).
-- **Kapasitas BBM** (liter, opsional, angka positif).
-- **BBM Tersedia** (liter, opsional, angka non-negatif <= kapasitas BBM).
-- **Konsumsi BBM** (per km, misal: liter/km, opsional, angka positif).
+- **Kapasitas BBM** (liter, wajib diisi, angka positif > 0).
+- **BBM Tersedia / Sisa BBM** (liter, wajib diisi, angka non-negatif >= 0 dan kapasitas BBM > sisa BBM).
+- **Konsumsi BBM** (per km, misal: liter/km, wajib diisi, angka positif > 0).
 - **Status Operasional**: Pilihan Tersedia atau Pemeliharaan (status Bertugas diatur otomatis oleh sistem penugasan distribusi).
 *(Catatan: Input jenis kendaraan ditiadakan dan ditetapkan default sebagai Truk Tangki).*
 

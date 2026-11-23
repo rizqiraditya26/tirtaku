@@ -235,35 +235,38 @@ export function FleetsManagement({
       return;
     }
 
-    let fuelCapNum: number | null = null;
-    if (addFuelCapacity.trim()) {
-      fuelCapNum = Number(addFuelCapacity);
-      if (isNaN(fuelCapNum) || fuelCapNum <= 0) {
-        setAddError("Kapasitas BBM wajib berupa angka positif lebih dari 0 liter.");
-        return;
-      }
+    if (!addFuelCapacity.trim()) {
+      setAddError("Kapasitas BBM wajib diisi.");
+      return;
+    }
+    const fuelCapNum = Number(addFuelCapacity);
+    if (isNaN(fuelCapNum) || fuelCapNum <= 0) {
+      setAddError("Kapasitas BBM wajib berupa angka positif lebih dari 0 liter.");
+      return;
     }
 
-    let currentFuelNum: number | null = null;
-    if (addCurrentFuel.trim()) {
-      currentFuelNum = Number(addCurrentFuel);
-      if (isNaN(currentFuelNum) || currentFuelNum < 0) {
-        setAddError("BBM tersedia tidak boleh bernilai negatif.");
-        return;
-      }
-      if (fuelCapNum !== null && currentFuelNum > fuelCapNum) {
-        setAddError(`BBM tersedia (${currentFuelNum} L) tidak boleh melebihi kapasitas BBM (${fuelCapNum} L).`);
-        return;
-      }
+    if (!addCurrentFuel.trim()) {
+      setAddError("BBM tersedia (sisa BBM) wajib diisi.");
+      return;
+    }
+    const currentFuelNum = Number(addCurrentFuel);
+    if (isNaN(currentFuelNum) || currentFuelNum < 0) {
+      setAddError("BBM tersedia tidak boleh bernilai negatif.");
+      return;
+    }
+    if (fuelCapNum <= currentFuelNum) {
+      setAddError(`Kapasitas BBM (${fuelCapNum} L) harus lebih besar dari sisa BBM (${currentFuelNum} L).`);
+      return;
     }
 
-    let fuelConsumpNum: number | null = null;
-    if (addFuelConsumption.trim()) {
-      fuelConsumpNum = Number(addFuelConsumption);
-      if (isNaN(fuelConsumpNum) || fuelConsumpNum <= 0) {
-        setAddError("Konsumsi BBM per km wajib berupa angka positif lebih dari 0.");
-        return;
-      }
+    if (!addFuelConsumption.trim()) {
+      setAddError("Konsumsi BBM per km wajib diisi.");
+      return;
+    }
+    const fuelConsumpNum = Number(addFuelConsumption);
+    if (isNaN(fuelConsumpNum) || fuelConsumpNum <= 0) {
+      setAddError("Konsumsi BBM per km wajib berupa angka positif lebih dari 0.");
+      return;
     }
 
     if (isSuperadmin && !addCityId) {
@@ -347,35 +350,38 @@ export function FleetsManagement({
       return;
     }
 
-    let fuelCapNum: number | null = null;
-    if (editFuelCapacity.trim()) {
-      fuelCapNum = Number(editFuelCapacity);
-      if (isNaN(fuelCapNum) || fuelCapNum <= 0) {
-        setEditError("Kapasitas BBM wajib berupa angka positif lebih dari 0 liter.");
-        return;
-      }
+    if (!editFuelCapacity.trim()) {
+      setEditError("Kapasitas BBM wajib diisi.");
+      return;
+    }
+    const fuelCapNum = Number(editFuelCapacity);
+    if (isNaN(fuelCapNum) || fuelCapNum <= 0) {
+      setEditError("Kapasitas BBM wajib berupa angka positif lebih dari 0 liter.");
+      return;
     }
 
-    let currentFuelNum: number | null = null;
-    if (editCurrentFuel.trim()) {
-      currentFuelNum = Number(editCurrentFuel);
-      if (isNaN(currentFuelNum) || currentFuelNum < 0) {
-        setEditError("BBM tersedia tidak boleh bernilai negatif.");
-        return;
-      }
-      if (fuelCapNum !== null && currentFuelNum > fuelCapNum) {
-        setEditError(`BBM tersedia (${currentFuelNum} L) tidak boleh melebihi kapasitas BBM (${fuelCapNum} L).`);
-        return;
-      }
+    if (!editCurrentFuel.trim()) {
+      setEditError("BBM tersedia (sisa BBM) wajib diisi.");
+      return;
+    }
+    const currentFuelNum = Number(editCurrentFuel);
+    if (isNaN(currentFuelNum) || currentFuelNum < 0) {
+      setEditError("BBM tersedia tidak boleh bernilai negatif.");
+      return;
+    }
+    if (fuelCapNum <= currentFuelNum) {
+      setEditError(`Kapasitas BBM (${fuelCapNum} L) harus lebih besar dari sisa BBM (${currentFuelNum} L).`);
+      return;
     }
 
-    let fuelConsumpNum: number | null = null;
-    if (editFuelConsumption.trim()) {
-      fuelConsumpNum = Number(editFuelConsumption);
-      if (isNaN(fuelConsumpNum) || fuelConsumpNum <= 0) {
-        setEditError("Konsumsi BBM per km wajib berupa angka positif lebih dari 0.");
-        return;
-      }
+    if (!editFuelConsumption.trim()) {
+      setEditError("Konsumsi BBM per km wajib diisi.");
+      return;
+    }
+    const fuelConsumpNum = Number(editFuelConsumption);
+    if (isNaN(fuelConsumpNum) || fuelConsumpNum <= 0) {
+      setEditError("Konsumsi BBM per km wajib berupa angka positif lebih dari 0.");
+      return;
     }
 
     startEditTransition(async () => {
@@ -1126,24 +1132,28 @@ export function FleetsManagement({
 
               {/* Bagian Informasi BBM (Kapasitas BBM, BBM Tersedia, Konsumsi BBM) */}
               <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-3">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
-                  <Fuel className="w-4 h-4 text-amber-500" />
-                  <span>Informasi Bahan Bakar Minyak (BBM)</span>
+                <div className="flex items-center justify-between text-xs font-bold text-slate-700">
+                  <div className="flex items-center gap-1.5">
+                    <Fuel className="w-4 h-4 text-amber-500" />
+                    <span>Informasi Bahan Bakar Minyak (BBM)</span>
+                  </div>
+                  <span className="text-[10px] text-amber-700 font-medium">Wajib diisi • Kapasitas &gt; Sisa</span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      Kapasitas BBM
+                      Kapasitas BBM <span className="text-rose-500">*</span>
                     </label>
                     <div className="relative">
                       <input
                         type="number"
-                        min="1"
+                        min="0.1"
                         step="0.1"
+                        required
                         placeholder="Contoh: 100"
                         value={addFuelCapacity}
                         onChange={(e) => setAddFuelCapacity(e.target.value)}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white pr-8"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white pr-8 font-semibold text-slate-800"
                       />
                       <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-slate-400">
                         L
@@ -1153,17 +1163,18 @@ export function FleetsManagement({
 
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      BBM Tersedia
+                      BBM Tersedia <span className="text-rose-500">*</span>
                     </label>
                     <div className="relative">
                       <input
                         type="number"
                         min="0"
                         step="0.1"
+                        required
                         placeholder="Contoh: 75"
                         value={addCurrentFuel}
                         onChange={(e) => setAddCurrentFuel(e.target.value)}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white pr-8"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white pr-8 font-semibold text-slate-800"
                       />
                       <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-slate-400">
                         L
@@ -1173,17 +1184,18 @@ export function FleetsManagement({
 
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      Konsumsi BBM
+                      Konsumsi BBM <span className="text-rose-500">*</span>
                     </label>
                     <div className="relative">
                       <input
                         type="number"
                         min="0.01"
                         step="0.01"
+                        required
                         placeholder="Contoh: 0.25"
                         value={addFuelConsumption}
                         onChange={(e) => setAddFuelConsumption(e.target.value)}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white pr-11"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white pr-11 font-semibold text-slate-800"
                       />
                       <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-slate-400">
                         L/km
@@ -1191,6 +1203,9 @@ export function FleetsManagement({
                     </div>
                   </div>
                 </div>
+                <p className="text-[11px] text-slate-400">
+                  * Seluruh parameter BBM wajib diisi. Pastikan kapasitas BBM lebih besar dari sisa BBM (BBM tersedia).
+                </p>
               </div>
 
               {/* Status Awal */}
@@ -1341,24 +1356,28 @@ export function FleetsManagement({
 
               {/* Bagian Informasi BBM (Kapasitas BBM, BBM Tersedia, Konsumsi BBM) */}
               <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-3">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
-                  <Fuel className="w-4 h-4 text-amber-500" />
-                  <span>Informasi Bahan Bakar Minyak (BBM)</span>
+                <div className="flex items-center justify-between text-xs font-bold text-slate-700">
+                  <div className="flex items-center gap-1.5">
+                    <Fuel className="w-4 h-4 text-amber-500" />
+                    <span>Informasi Bahan Bakar Minyak (BBM)</span>
+                  </div>
+                  <span className="text-[10px] text-amber-700 font-medium">Wajib diisi • Kapasitas &gt; Sisa</span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      Kapasitas BBM
+                      Kapasitas BBM <span className="text-rose-500">*</span>
                     </label>
                     <div className="relative">
                       <input
                         type="number"
-                        min="1"
+                        min="0.1"
                         step="0.1"
+                        required
                         placeholder="Contoh: 100"
                         value={editFuelCapacity}
                         onChange={(e) => setEditFuelCapacity(e.target.value)}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white pr-8"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white pr-8 font-semibold text-slate-800"
                       />
                       <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-slate-400">
                         L
@@ -1368,17 +1387,18 @@ export function FleetsManagement({
 
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      BBM Tersedia
+                      BBM Tersedia <span className="text-rose-500">*</span>
                     </label>
                     <div className="relative">
                       <input
                         type="number"
                         min="0"
                         step="0.1"
+                        required
                         placeholder="Contoh: 75"
                         value={editCurrentFuel}
                         onChange={(e) => setEditCurrentFuel(e.target.value)}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white pr-8"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white pr-8 font-semibold text-slate-800"
                       />
                       <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-slate-400">
                         L
@@ -1388,17 +1408,18 @@ export function FleetsManagement({
 
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      Konsumsi BBM
+                      Konsumsi BBM <span className="text-rose-500">*</span>
                     </label>
                     <div className="relative">
                       <input
                         type="number"
                         min="0.01"
                         step="0.01"
+                        required
                         placeholder="Contoh: 0.25"
                         value={editFuelConsumption}
                         onChange={(e) => setEditFuelConsumption(e.target.value)}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white pr-11"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white pr-11 font-semibold text-slate-800"
                       />
                       <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-slate-400">
                         L/km
@@ -1406,6 +1427,9 @@ export function FleetsManagement({
                     </div>
                   </div>
                 </div>
+                <p className="text-[11px] text-slate-400">
+                  * Seluruh parameter BBM wajib diisi. Pastikan kapasitas BBM lebih besar dari sisa BBM (BBM tersedia).
+                </p>
               </div>
 
               {/* Status Operasional */}

@@ -164,7 +164,7 @@ export async function PATCH(
 
   const { data: existing, error: fetchError } = await supabaseAdmin
     .from("fleets")
-    .select("id, city_id, status, deleted_at, fuel_capacity_liter")
+    .select("id, city_id, status, deleted_at, fuel_capacity_liter, current_fuel_liter")
     .eq("id", id)
     .maybeSingle();
 
@@ -230,64 +230,78 @@ export async function PATCH(
           : null;
     }
 
-    // Kapasitas BBM (Liter)
+    // Kapasitas BBM (Liter) - Wajib Diisi & > 0
     let updatedFuelCap: number | null | undefined = undefined;
     if (body.fuel_capacity_liter !== undefined) {
       if (body.fuel_capacity_liter === null || body.fuel_capacity_liter === "") {
-        updatePayload.fuel_capacity_liter = null;
-        updatedFuelCap = null;
-      } else {
-        const num = Number(body.fuel_capacity_liter);
-        if (isNaN(num) || num <= 0) {
-          return NextResponse.json(
-            { error: "Kapasitas BBM wajib berupa angka lebih dari 0 liter." },
-            { status: 400 }
-          );
-        }
-        updatePayload.fuel_capacity_liter = num;
-        updatedFuelCap = num;
+        return NextResponse.json(
+          { error: "Kapasitas BBM wajib diisi." },
+          { status: 400 }
+        );
       }
+      const num = Number(body.fuel_capacity_liter);
+      if (isNaN(num) || num <= 0) {
+        return NextResponse.json(
+          { error: "Kapasitas BBM wajib berupa angka lebih dari 0 liter." },
+          { status: 400 }
+        );
+      }
+      updatePayload.fuel_capacity_liter = num;
+      updatedFuelCap = num;
     }
 
-    // BBM Tersedia (Liter)
+    // BBM Tersedia (Liter) - Wajib Diisi & Kapasitas BBM > Sisa BBM
     if (body.current_fuel_liter !== undefined) {
       if (body.current_fuel_liter === null || body.current_fuel_liter === "") {
-        updatePayload.current_fuel_liter = null;
-      } else {
-        const num = Number(body.current_fuel_liter);
-        if (isNaN(num) || num < 0) {
-          return NextResponse.json(
-            { error: "BBM tersedia tidak boleh bernilai negatif." },
-            { status: 400 }
-          );
-        }
-        const effectiveCap = updatedFuelCap !== undefined
-          ? updatedFuelCap
-          : (existing.fuel_capacity_liter ? Number(existing.fuel_capacity_liter) : null);
-        if (effectiveCap !== null && num > effectiveCap) {
-          return NextResponse.json(
-            { error: `BBM tersedia (${num} L) tidak boleh melebihi kapasitas tangki BBM (${effectiveCap} L).` },
-            { status: 400 }
-          );
-        }
-        updatePayload.current_fuel_liter = num;
+        return NextResponse.json(
+          { error: "BBM tersedia (sisa BBM) wajib diisi." },
+          { status: 400 }
+        );
+      }
+      const num = Number(body.current_fuel_liter);
+      if (isNaN(num) || num < 0) {
+        return NextResponse.json(
+          { error: "BBM tersedia tidak boleh bernilai negatif." },
+          { status: 400 }
+        );
+      }
+      const effectiveCap = updatedFuelCap !== undefined
+        ? updatedFuelCap
+        : (existing.fuel_capacity_liter ? Number(existing.fuel_capacity_liter) : null);
+      if (effectiveCap !== null && effectiveCap <= num) {
+        return NextResponse.json(
+          { error: `Kapasitas BBM (${effectiveCap} L) harus lebih besar dari sisa BBM (${num} L).` },
+          { status: 400 }
+        );
+      }
+      updatePayload.current_fuel_liter = num;
+    } else if (updatedFuelCap !== undefined && updatedFuelCap !== null) {
+      // Jika hanya kapasitas BBM yang diubah, pastikan kapasitas baru > sisa BBM lama
+      const currentFuel = existing.current_fuel_liter !== null ? Number(existing.current_fuel_liter) : null;
+      if (currentFuel !== null && updatedFuelCap <= currentFuel) {
+        return NextResponse.json(
+          { error: `Kapasitas BBM baru (${updatedFuelCap} L) harus lebih besar dari sisa BBM saat ini (${currentFuel} L).` },
+          { status: 400 }
+        );
       }
     }
 
-    // Konsumsi BBM per km
+    // Konsumsi BBM per km - Wajib Diisi & > 0
     if (body.fuel_consumption_per_km !== undefined) {
       if (body.fuel_consumption_per_km === null || body.fuel_consumption_per_km === "") {
-        updatePayload.fuel_consumption_per_km = null;
-      } else {
-        const num = Number(body.fuel_consumption_per_km);
-        if (isNaN(num) || num <= 0) {
-          return NextResponse.json(
-            { error: "Konsumsi BBM per km wajib berupa angka positif lebih dari 0." },
-            { status: 400 }
-          );
-        }
-        updatePayload.fuel_consumption_per_km = num;
+        return NextResponse.json(
+          { error: "Konsumsi BBM per km wajib diisi." },
+          { status: 400 }
+        );
       }
+      const num = Number(body.fuel_consumption_per_km);
+      if (isNaN(num) || num <= 0) {
+        return NextResponse.json(
+          { error: "Konsumsi BBM per km wajib berupa angka positif lebih dari 0." },
+          { status: 400 }
+        );
+      }
+      updatePayload.fuel_consumption_per_km = num;
     }
 
     // Jenis Kendaraan

@@ -395,44 +395,53 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 5. Validasi Informasi Bahan Bakar (BBM) & Tambahan
-    let fuelCapNum: number | null = null;
-    if (fuel_capacity_liter !== undefined && fuel_capacity_liter !== null && fuel_capacity_liter !== "") {
-      fuelCapNum = Number(fuel_capacity_liter);
-      if (isNaN(fuelCapNum) || fuelCapNum <= 0) {
-        return NextResponse.json(
-          { error: "Kapasitas BBM wajib berupa angka lebih dari 0 liter." },
-          { status: 400 }
-        );
-      }
+    // 5. Validasi Informasi Bahan Bakar (BBM) - Wajib Diisi & Kapasitas BBM > Sisa BBM
+    if (fuel_capacity_liter === undefined || fuel_capacity_liter === null || fuel_capacity_liter === "") {
+      return NextResponse.json(
+        { error: "Kapasitas BBM wajib diisi." },
+        { status: 400 }
+      );
+    }
+    const fuelCapNum = Number(fuel_capacity_liter);
+    if (isNaN(fuelCapNum) || fuelCapNum <= 0) {
+      return NextResponse.json(
+        { error: "Kapasitas BBM wajib berupa angka lebih dari 0 liter." },
+        { status: 400 }
+      );
     }
 
-    let currentFuelNum: number | null = null;
-    if (current_fuel_liter !== undefined && current_fuel_liter !== null && current_fuel_liter !== "") {
-      currentFuelNum = Number(current_fuel_liter);
-      if (isNaN(currentFuelNum) || currentFuelNum < 0) {
-        return NextResponse.json(
-          { error: "BBM tersedia tidak boleh bernilai negatif." },
-          { status: 400 }
-        );
-      }
-      if (fuelCapNum !== null && currentFuelNum > fuelCapNum) {
-        return NextResponse.json(
-          { error: `BBM tersedia (${currentFuelNum} L) tidak boleh melebihi kapasitas BBM (${fuelCapNum} L).` },
-          { status: 400 }
-        );
-      }
+    if (current_fuel_liter === undefined || current_fuel_liter === null || current_fuel_liter === "") {
+      return NextResponse.json(
+        { error: "BBM tersedia (sisa BBM) wajib diisi." },
+        { status: 400 }
+      );
+    }
+    const currentFuelNum = Number(current_fuel_liter);
+    if (isNaN(currentFuelNum) || currentFuelNum < 0) {
+      return NextResponse.json(
+        { error: "BBM tersedia tidak boleh bernilai negatif." },
+        { status: 400 }
+      );
+    }
+    if (fuelCapNum <= currentFuelNum) {
+      return NextResponse.json(
+        { error: `Kapasitas BBM (${fuelCapNum} L) harus lebih besar dari sisa BBM (${currentFuelNum} L).` },
+        { status: 400 }
+      );
     }
 
-    let fuelConsumpNum: number | null = null;
-    if (fuel_consumption_per_km !== undefined && fuel_consumption_per_km !== null && fuel_consumption_per_km !== "") {
-      fuelConsumpNum = Number(fuel_consumption_per_km);
-      if (isNaN(fuelConsumpNum) || fuelConsumpNum <= 0) {
-        return NextResponse.json(
-          { error: "Konsumsi BBM per km wajib berupa angka positif lebih dari 0." },
-          { status: 400 }
-        );
-      }
+    if (fuel_consumption_per_km === undefined || fuel_consumption_per_km === null || fuel_consumption_per_km === "") {
+      return NextResponse.json(
+        { error: "Konsumsi BBM per km wajib diisi." },
+        { status: 400 }
+      );
+    }
+    const fuelConsumpNum = Number(fuel_consumption_per_km);
+    if (isNaN(fuelConsumpNum) || fuelConsumpNum <= 0) {
+      return NextResponse.json(
+        { error: "Konsumsi BBM per km wajib berupa angka positif lebih dari 0." },
+        { status: 400 }
+      );
     }
 
     const cleanOwner = typeof owner_institution === "string" && owner_institution.trim().length > 0

@@ -129,9 +129,9 @@ Aturan:
 - `capacity_liter` wajib positif dan finite; tidak ada nilai kapasitas asumsi/default.
 - `owner_institution` input teks (contoh: BPBD, PDAM, Dinas Sosial).
 - `base_location` input teks lokasi pangkalan/pos armada.
-- `fuel_capacity_liter` kapasitas tangki BBM armada (liter, opsional/nullable, harus > 0 jika diisi).
-- `current_fuel_liter` BBM yang tersedia saat ini (liter, opsional/nullable, >= 0 dan <= fuel_capacity_liter).
-- `fuel_consumption_per_km` estimasi konsumsi BBM armada per kilometer (liter/km, opsional/nullable, > 0 jika diisi).
+- `fuel_capacity_liter` kapasitas tangki BBM armada (liter, wajib diisi pada formulir/API, harus > 0).
+- `current_fuel_liter` BBM yang tersedia / sisa BBM saat ini (liter, wajib diisi pada formulir/API, >= 0 dan kapasitas BBM > sisa BBM).
+- `fuel_consumption_per_km` estimasi konsumsi BBM armada per kilometer (liter/km, wajib diisi pada formulir/API, > 0).
 - `status`: `tersedia`, `bertugas`, `pemeliharaan`.
 - `deleted_at` timestamp soft delete (nullable). Data armada tidak dihapus secara fisik (hard delete dicegah oleh trigger). Admin/Officer hanya melihat data aktif (`deleted_at IS NULL`). Hanya Superadmin yang berwenang melihat data terhapus dan melakukan pemulihan (*restore* melalui RPC `public.restore_fleet`).
 - Soft delete dilarang jika armada sedang dalam jadwal penugasan distribusi aktif (`dijadwalkan` atau `proses`).
