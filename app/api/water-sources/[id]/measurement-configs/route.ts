@@ -4,10 +4,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type {
   MeasurementParameter,
   MeasurementUnit,
-  WaterSourceType,
 } from "@/types/database";
 import {
-  SOURCE_TYPE_PARAMETERS,
   PARAMETER_UNITS,
   PARAMETER_DIRECTIONS,
 } from "@/types/database";
@@ -41,7 +39,7 @@ export async function GET(
   // 1. Verifikasi keberadaan sumber air & batas wilayah kota
   const { data: waterSource, error: wsError } = await supabaseAdmin
     .from("water_sources")
-    .select("id, name, type, city_id")
+    .select("id, name, raw_water_source, city_id")
     .eq("id", id)
     .maybeSingle();
 
@@ -115,7 +113,8 @@ export async function GET(
     waterSource: {
       id: waterSource.id,
       name: waterSource.name,
-      type: waterSource.type as WaterSourceType,
+      raw_water_source: ((waterSource as Record<string, unknown>).raw_water_source || "air_permukaan") as string,
+      type: ((waterSource as Record<string, unknown>).raw_water_source || "air_permukaan") as string,
       city_id: waterSource.city_id,
     },
     configs: configList,
@@ -147,7 +146,7 @@ export async function POST(
   // 1. Verifikasi keberadaan sumber air & batas wilayah kota
   const { data: waterSource, error: wsError } = await supabaseAdmin
     .from("water_sources")
-    .select("id, name, type, city_id")
+    .select("id, name, raw_water_source, city_id")
     .eq("id", id)
     .maybeSingle();
 
@@ -175,16 +174,13 @@ export async function POST(
       is_active = true,
     } = body;
 
-    const wsType = waterSource.type as WaterSourceType;
-    const allowedParams = SOURCE_TYPE_PARAMETERS[wsType] || [];
+    const allowedParams: MeasurementParameter[] = ["water_level"];
 
-    // 2. Validasi Parameter terhadap Tipe Sumber Air
+    // 2. Validasi Parameter terhadap Fasilitas Bak Reservoir
     if (!parameter || !allowedParams.includes(parameter as MeasurementParameter)) {
       return NextResponse.json(
         {
-          error: `Sumber air jenis "${wsType}" hanya mendukung parameter: ${allowedParams.join(
-            ", "
-          )}. Parameter "${parameter}" tidak diizinkan.`,
+          error: `Fasilitas bak reservoir hanya mendukung parameter Ketinggian Muka Air (water_level). Parameter "${parameter}" tidak diizinkan.`,
         },
         { status: 400 }
       );

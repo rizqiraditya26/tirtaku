@@ -16,7 +16,7 @@ import type {
   WaterSourceMeasurementConfig,
 } from "@/types/database";
 import {
-  WATER_SOURCE_TYPES,
+  RAW_WATER_SOURCES,
   WATER_SOURCE_STATUSES,
 } from "@/types/database";
 import { ManualReadingForm } from "./ManualReadingForm";
@@ -131,9 +131,9 @@ export function NewMeasurementRecordPage({
     );
   }
 
-  const typeLabel =
-    WATER_SOURCE_TYPES.find((t) => t.value === waterSource.type)?.label ||
-    waterSource.type;
+  const rawSourceLabel =
+    RAW_WATER_SOURCES.find((s) => s.value === (waterSource.raw_water_source || waterSource.type))?.label ||
+    "Air Permukaan";
 
   const statusObj = WATER_SOURCE_STATUSES.find(
     (s) => s.value === waterSource.status
@@ -170,7 +170,7 @@ export function NewMeasurementRecordPage({
                 Pencatatan Pengukuran Manual
               </h1>
               <p className="text-xs text-slate-500">
-                Pencatatan hasil uji lapangan kondisi fisik sumber daya air
+                Pencatatan hasil uji lapangan kondisi fisik fasilitas bak reservoir air bersih
               </p>
             </div>
           </div>
@@ -178,12 +178,12 @@ export function NewMeasurementRecordPage({
 
         <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div>
-            <span className="text-slate-400 block text-[11px]">Nama Sumber Air</span>
+            <span className="text-slate-400 block text-[11px]">Nama Fasilitas</span>
             <span className="font-bold text-slate-900 text-sm">{waterSource.name}</span>
           </div>
           <div>
-            <span className="text-slate-400 block text-[11px]">Jenis</span>
-            <span className="font-semibold text-slate-700">{typeLabel}</span>
+            <span className="text-slate-400 block text-[11px]">Asal Air Baku</span>
+            <span className="font-semibold text-slate-700">{rawSourceLabel}</span>
           </div>
           <div>
             <span className="text-slate-400 block text-[11px]">Wilayah Kota</span>
@@ -223,7 +223,8 @@ export function NewMeasurementRecordPage({
       <ManualReadingForm
         waterSourceId={id}
         waterSourceName={waterSource.name}
-        waterSourceType={waterSource.type}
+        rawWaterSource={waterSource.raw_water_source || waterSource.type}
+        waterSourceType={waterSource.raw_water_source || waterSource.type}
         capacityLiter={waterSource.capacity_liter}
         configs={configs}
         onSuccess={async () => {

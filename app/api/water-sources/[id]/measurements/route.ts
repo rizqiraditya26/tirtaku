@@ -39,7 +39,7 @@ export async function GET(
   // 1. Verifikasi keberadaan sumber air & batas kota
   const { data: waterSource, error: wsError } = await supabaseAdmin
     .from("water_sources")
-    .select("id, name, type, city_id")
+    .select("id, name, raw_water_source, city_id")
     .eq("id", id)
     .maybeSingle();
 
@@ -141,7 +141,7 @@ export async function POST(
   // 1. Ambil data sumber air & verifikasi hak akses wilayah
   const { data: waterSource, error: wsError } = await supabaseAdmin
     .from("water_sources")
-    .select("id, name, type, city_id, capacity_liter, current_volume_liter, status, verification_status")
+    .select("id, name, raw_water_source, city_id, capacity_liter, current_volume_liter, status, verification_status")
     .eq("id", id)
     .maybeSingle();
 

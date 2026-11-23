@@ -15,10 +15,10 @@ import {
 } from "lucide-react";
 import type {
   WaterSource,
-  WaterSourceType,
+  RawWaterSource,
   WaterSourceMeasurementConfig,
 } from "@/types/database";
-import { WATER_SOURCE_TYPES } from "@/types/database";
+import { RAW_WATER_SOURCES } from "@/types/database";
 import { MeasurementConfigPanel } from "./MeasurementConfigPanel";
 
 interface EditWaterSourceFormProps {
@@ -38,7 +38,7 @@ export function EditWaterSourceForm({ id, role }: EditWaterSourceFormProps) {
   // Form states
   const [cityName, setCityName] = useState("");
   const [name, setName] = useState("");
-  const [type, setType] = useState<WaterSourceType>("waduk");
+  const [rawWaterSource, setRawWaterSource] = useState<RawWaterSource>("air_permukaan");
   const [capacityLiter, setCapacityLiter] = useState<string>("");
   const [currentVolumeLiter, setCurrentVolumeLiter] = useState<string>("");
   const [address, setAddress] = useState("");
@@ -79,8 +79,9 @@ export function EditWaterSourceForm({ id, role }: EditWaterSourceFormProps) {
         }
 
         const ws: WaterSource = data.waterSource;
+        const rawVal = (ws.raw_water_source || ws.type || "air_permukaan") as RawWaterSource;
         setName(ws.name || "");
-        setType(ws.type || "waduk");
+        setRawWaterSource(rawVal);
         setCityName(ws.city_name || "Kota Penugasan");
         setCapacityLiter(
           ws.capacity_liter !== null && ws.capacity_liter !== undefined
@@ -126,25 +127,24 @@ export function EditWaterSourceForm({ id, role }: EditWaterSourceFormProps) {
       return;
     }
 
-    if (type === "tandon" && capacityLiter) {
-      const capNum = Number(capacityLiter);
-      if (isNaN(capNum) || capNum <= 0) {
-        setError("Kapasitas maksimum harus berupa angka positif (lebih dari 0 liter).");
-        return;
-      }
+    if (!capacityLiter.trim()) {
+      setError("Kapasitas wadah reservoir wajib diisi.");
+      return;
+    }
+    const capNum = Number(capacityLiter);
+    if (isNaN(capNum) || capNum <= 0) {
+      setError("Kapasitas wadah reservoir harus berupa angka lebih besar dari 0 liter.");
+      return;
     }
 
-    if (type === "tandon" && currentVolumeLiter) {
+    if (currentVolumeLiter) {
       const volNum = Number(currentVolumeLiter);
       if (isNaN(volNum) || volNum < 0) {
         setError("Volume air terkini tidak boleh bernilai negatif.");
         return;
       }
-    }
-
-    if (type === "tandon" && capacityLiter && currentVolumeLiter) {
-      if (Number(currentVolumeLiter) > Number(capacityLiter)) {
-        setError("Volume air terkini tidak boleh melebihi kapasitas maksimum.");
+      if (volNum > capNum) {
+        setError("Volume air terkini tidak boleh melebihi kapasitas wadah reservoir.");
         return;
       }
     }
@@ -175,10 +175,9 @@ export function EditWaterSourceForm({ id, role }: EditWaterSourceFormProps) {
       try {
         const payload: Record<string, unknown> = {
           name: name.trim(),
-          type,
-          capacity_liter: type === "tandon" && capacityLiter ? Number(capacityLiter) : null,
-          current_volume_liter:
-            type === "tandon" && currentVolumeLiter ? Number(currentVolumeLiter) : null,
+          raw_water_source: rawWaterSource,
+          capacity_liter: capNum,
+          current_volume_liter: currentVolumeLiter ? Number(currentVolumeLiter) : null,
           address: address.trim() || null,
           latitude: latitude.trim() ? Number(latitude) : null,
           longitude: longitude.trim() ? Number(longitude) : null,
@@ -310,76 +309,87 @@ export function EditWaterSourceForm({ id, role }: EditWaterSourceFormProps) {
             />
           </div>
 
+          {/* Asal Air Baku */}
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold text-slate-700">
-                Tipe / Klasifikasi Sumber Air
-              </label>
-              <span className="text-[11px] font-medium text-slate-400 flex items-center gap-1">
-                <Lock className="w-3 h-3 text-slate-400" />
-                Terkunci (Permanen)
-              </span>
+            <label className="text-xs font-semibold text-slate-700">
+              Asal Air Baku <span className="text-rose-500">*</span>
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {RAW_WATER_SOURCES.map((s) => {
+                const isSelected = rawWaterSource === s.value;
+                return (
+                  <button
+                    key={s.value}
+                    type="button"
+                    onClick={() => setRawWaterSource(s.value)}
+                    className={`p-3 rounded-xl border text-left transition flex items-start gap-2.5 ${
+                      isSelected
+                        ? "border-blue-500 bg-blue-50/50 shadow-2xs"
+                        : "border-slate-200 hover:border-slate-300"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="raw_water_source"
+                      checked={isSelected}
+                      onChange={() => setRawWaterSource(s.value)}
+                      className="mt-0.5 text-blue-600 focus:ring-blue-500"
+                    />
+                    <div>
+                      <span className="text-xs font-bold text-slate-900 block">
+                        {s.label}
+                      </span>
+                      <span className="text-[11px] text-slate-500 mt-0.5 block">
+                        {s.description}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between">
-              <div>
-                <span className="text-xs font-bold text-slate-900 block">
-                  {WATER_SOURCE_TYPES.find((t) => t.value === type)?.label || type}
-                </span>
-                <span className="text-[11px] text-slate-500 mt-0.5 block">
-                  {WATER_SOURCE_TYPES.find((t) => t.value === type)?.description}
-                </span>
-              </div>
-              <span className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-200/70 text-slate-700">
-                Tipe Tetap
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-400">
-              Tipe sumber air tidak dapat diubah setelah didaftarkan demi menjaga integritas konfigurasi parameter dan riwayat pengukuran fisik.
-            </p>
           </div>
         </div>
 
-        {/* Bagian 3: Kapasitas & Volume (khusus tandon) */}
-        {type === "tandon" && (
-          <div className="space-y-4 border-b border-slate-100 pb-5">
-            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <Droplets className="w-4 h-4 text-cyan-600" />
-              <span>Kapasitas dan Volume Air (Khusus Tandon)</span>
-            </h3>
+        {/* Bagian 3: Kapasitas & Volume Wadah Reservoir */}
+        <div className="space-y-4 border-b border-slate-100 pb-5">
+          <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <Droplets className="w-4 h-4 text-cyan-600" />
+            <span>Kapasitas dan Volume Air Wadah Reservoir</span>
+          </h3>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700">
-                  Kapasitas Maksimum (Liter)
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  step="any"
-                  value={capacityLiter}
-                  onChange={(e) => setCapacityLiter(e.target.value)}
-                  placeholder="Misal: 500000"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
-                />
-              </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-slate-700">
+                Kapasitas Maksimum (Liter) <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="number"
+                min="1"
+                step="any"
+                value={capacityLiter}
+                onChange={(e) => setCapacityLiter(e.target.value)}
+                placeholder="Misal: 100000"
+                required
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
+              />
+            </div>
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700">
-                  Volume Air Terkini (Liter)
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  step="any"
-                  value={currentVolumeLiter}
-                  onChange={(e) => setCurrentVolumeLiter(e.target.value)}
-                  placeholder="Misal: 350000"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
-                />
-              </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-slate-700">
+                Volume Air Terkini (Liter)
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                value={currentVolumeLiter}
+                onChange={(e) => setCurrentVolumeLiter(e.target.value)}
+                placeholder="Misal: 75000"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
+              />
             </div>
           </div>
-        )}
+        </div>
 
         {/* Bagian 4: Lokasi & Koordinat */}
         <div className="space-y-4">
@@ -465,7 +475,7 @@ export function EditWaterSourceForm({ id, role }: EditWaterSourceFormProps) {
         <MeasurementConfigPanel
           waterSourceId={id}
           waterSourceName={name}
-          waterSourceType={type}
+          rawWaterSource={rawWaterSource}
           initialConfigs={configs}
           onConfigsUpdated={fetchConfigs}
           canManage={true}

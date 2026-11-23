@@ -243,12 +243,15 @@ KPI: sumber air, laporan, armada, distribusi, volume rencana/aktual.
 Konten tambahan: daftar laporan terbaru, sumber air berstatus menunggu verifikasi/waspada/kritis, distribusi yang masih dijadwalkan/proses.  
 Tidak ada panel sensor real-time atau notifikasi otomatis.
 
-### 5.6 Sumber air — `/water-sources`
+### 5.6 Sumber air — `/water-sources` (Bak Penampungan / Reservoir Air Bersih)
 
 Akses: superadmin (cakupan nasional), admin, officer. Superadmin memilih kota aktif untuk filter atau membuat data; admin/officer otomatis memakai kota profilnya.
 
-Kolom tabel: nama, tipe, wilayah kota (pada Superadmin), parameter & data saat ini, kondisi ketersediaan, status verifikasi petugas, tanggal diperbarui, aksi (lihat detail, edit, catat pengukuran, hapus/pulihkan).
-Filter: tipe, kondisi ketersediaan, status verifikasi, dan pencarian nama/alamat. Pada Superadmin tersedia filter status penghapusan (Aktif / Terhapus).
+Standardisasi Fasilitas:
+Seluruh titik pengambilan pasokan air truk tangki bantuan diseragamkan sebagai fasilitas **Bak Penampungan / Reservoir Air Bersih** (stasiun pengisian / hidran PDAM). Kolom `type` lama dihapus dan digantikan oleh kolom `raw_water_source` (Asal Air Baku olahan: Air Permukaan IPA, Mata Air Alami, Air Tanah Dalam / Sumur Artetis, atau Lainnya).
+
+Kolom tabel: nama reservoir, asal air baku (badge), wilayah kota (pada Superadmin), kapasitas wadah tampung & sisa volume air, kondisi ketersediaan, status verifikasi petugas, tanggal diperbarui, aksi (lihat detail, edit, catat pengukuran, hapus/pulihkan).
+Filter: asal air baku (`raw_water_source`), kondisi ketersediaan, status verifikasi, dan pencarian nama/alamat. Pada Superadmin tersedia filter status penghapusan (Aktif / Terhapus).
 
 Tombol tambah untuk superadmin/admin/officer. Penghapusan menggunakan **Soft Delete** (`deleted_at`), dapat dilakukan oleh admin/superadmin. Pemulihan (*restore*) sumber air terhapus **hanya dapat dilakukan oleh Superadmin**.
 
@@ -269,23 +272,27 @@ Aksi Verifikasi Kelayakan (Tanpa Modal Status Lama):
 - Ketika kondisi ketersediaan sumber air berubah (misal hasil pembacaan baru merubah kondisi dari normal ke waspada/kritis), database otomatis mereset status verifikasi menjadi `menunggu_verifikasi`.
 - Tugas distribusi air bersih hanya dapat menggunakan sumber air yang berstatus `terverifikasi` dan berkondisi `normal` (aman) serta belum dihapus (`deleted_at IS NULL`).
 
-Detail sumber menampilkan semua data secara murni hanya-baca (*read-only*): identitas, peta mini (jika koordinat ada), ringkasan kondisi ketersediaan terpadu, status verifikasi, kartu parameter aktif, tabel riwayat pengukuran fisik, dan tabel riwayat audit verifikasi. Semua perubahan data dan pengelolaan konfigurasi parameter dipusatkan di halaman **Edit**.
+Detail sumber menampilkan semua data secara murni hanya-baca (*read-only*): identitas fasilitas bak reservoir, badge asal air baku, kapasitas total & volume air, grafik/progress bar keterisian bak, peta mini (jika koordinat ada), ringkasan kondisi ketersediaan terpadu, status verifikasi, kartu parameter aktif, tabel riwayat pengukuran fisik, dan tabel riwayat audit verifikasi. Semua perubahan data dan pengelolaan konfigurasi parameter dipusatkan di halaman **Edit**.
 
 Form Tambah Sumber Air (`/water-sources/new`):
-- Mengisi nama, tipe sumber air, alamat, latitude, longitude.
-- **Input parameter & data saat ini disesuaikan langsung dengan tipe sumber air (tidak meminta input generic volume untuk seluruh tipe)**:
-  - `tandon`: kapasitas penampungan (liter) dan volume air saat ini (liter).
-  - `sumur_bor`: kedalaman muka air tanah saat ini (`m` atau `cm`).
-  - `sungai`: tinggi muka air (`cm`/`m`) dan/atau debit aliran (`L/s` atau `m³/s`).
-  - `danau` / `waduk`: tinggi muka air (`cm`/`m`).
-  - `mata_air`: debit aliran air (`L/s` atau `m³/s`).
+- Nama Fasilitas Reservoir (contoh: "Reservoir PDAM Kudu", "Hidran Moedal").
+- Asal Air Baku (`raw_water_source`):
+  1. `air_permukaan`: Air Permukaan (Sungai Kaligarang/Klambu olahan IPA PDAM)
+  2. `mata_air`: Mata Air Alami Pegunungan (Moedal, Ancar, Kalidoh, Seleses)
+  3. `sumur_bor`: Air Tanah Dalam (Sumur Artetis PDAM)
+  4. `lainnya`: Sumber Lainnya / Campuran
+- Kapasitas Wadah Tampung / Reservoir (`capacity_liter`): Wajib diisi (liter, > 0).
+- Alamat & Koordinat Latitude/Longitude (opsional).
+- Parameter Pengukuran Awal:
+  - Parameter pengukuran tunggal: Ketinggian Muka Air Bak (`water_level` dalam `cm`/`m`). Tidak ada opsi pilihan volume air untuk pengukuran.
+  - Kompatibel langsung dengan sensor ultrasonik tahan air (JSN-SR04T) yang dipasang di mulut/tutup bak reservoir.
 - Saat disimpan, sistem otomatis mengonfigurasi parameter yang sesuai dan mencatat data saat ini sebagai pembacaan awal di `water_source_readings`. Status awal otomatis `menunggu_verifikasi`.
 
 Form Edit Sumber Air & Konfigurasi Parameter (`/water-sources/[id]/edit`):
-- Memusatkan seluruh perubahan data: informasi umum sumber air serta panel konfigurasi parameter (tambah parameter, atur satuan, ubah ambang batas waspada/kritis, dan aktif/nonaktifkan parameter).
+- Memusatkan seluruh perubahan data: informasi umum sumber air (nama, asal air baku, kapasitas, koordinat) serta panel konfigurasi parameter (TMA `water_level`, atur satuan `cm`/`m`, ubah ambang batas waspada/kritis, dan aktif/nonaktifkan parameter).
 
 Halaman Baru Pencatatan Pengukuran (`/water-sources/[id]/measurements/new`):
-- Halaman formulir khusus untuk mencatat hasil pemeriksaan fisik lapangan berkala.
+- Halaman formulir khusus untuk mencatat hasil pemeriksaan fisik lapangan berkala (pembacaan TMA bak dengan JSN-SR04T atau manual).
 - Navigasi tombol pintas "Catat Pengukuran" disematkan langsung pada kolom aksi tabel daftar sumber air dan bilah atas halaman detail sumber air.
 
 ### 5.6.1 Konfigurasi parameter pengukuran
@@ -300,21 +307,16 @@ Hak akses konfigurasi untuk Superadmin, Admin, dan Officer meliputi melihat, mem
 
 Gunakan tabel `water_source_measurement_configs`. Satu sumber air dapat memiliki beberapa parameter aktif, tetapi satu parameter hanya boleh memiliki satu konfigurasi per sumber air sesuai unique constraint `(water_source_id, parameter)`.
 
-Pemetaan parameter:
-| Jenis sumber air | Parameter yang diizinkan | Satuan |
-|---|---|---|
-| `tandon` | `volume` | `liter` |
-| `sumur_bor` | `depth_to_water` | `cm` atau `m` |
-| `sungai` | `water_level` dan/atau `discharge` | `cm`/`m`; `liter_per_second`/`m3_per_second` |
-| `danau` | `water_level` | `cm` atau `m` |
-| `waduk` | `water_level` | `cm` atau `m` |
-| `mata_air` | `discharge` | `liter_per_second` atau `m3_per_second` |
+Pemetaan parameter untuk Bak Reservoir:
+| Fasilitas Sumber Air | Parameter yang diizinkan | Satuan | Arah Threshold |
+|---|---|---|---|
+| `Bak Penampungan / Reservoir` | `water_level` (Tinggi Muka Air - TMA) | `cm` atau `m` | `lower_is_worse` |
+| `Bak Penampungan / Reservoir` | `volume` (Volume Air Tersedia) | `liter` | `lower_is_worse` |
 
 Arah ambang batas:
-- `lower_is_worse`: nilai yang lebih rendah menunjukkan kondisi lebih buruk (volume, water level, discharge).
-- `higher_is_worse`: nilai yang lebih tinggi menunjukkan kondisi lebih buruk (depth_to_water).
+- `lower_is_worse`: nilai yang lebih rendah menunjukkan air surut/kondisi lebih buruk (berlaku untuk seluruh parameter bak reservoir).
 
-Ambang batas waspada dan kritis dapat dikonfigurasi sesuai karakteristik sumber air. Jangan menetapkan angka default atau nilai ambang batas universal tanpa dasar operasional yang disetujui. Ikuti constraint database tentang pasangan nilai threshold, nilai finite/non-negatif, urutan threshold berdasarkan arah, dan satuan.
+Ambang batas waspada dan kritis dapat dikonfigurasi sesuai tinggi atau kapasitas bak. `warning_threshold > critical_threshold`.
 
 Jika parameter sudah memiliki pembacaan, perubahan `parameter`, `unit`, atau `threshold_direction` dapat dibatasi oleh database. UI harus menampilkan pesan yang mudah dipahami dan tidak mencoba mengakali constraint. Perubahan nilai threshold tetap mengikuti aturan validasi database. Konfigurasi nonaktif tidak dipakai dalam ringkasan kondisi keseluruhan.
 

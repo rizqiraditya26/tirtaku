@@ -24,12 +24,11 @@ import type {
   WaterSource,
   WaterSourceStatus,
   WaterSourceVerificationStatus,
-  WaterSourceType,
   WaterSourceMeasurementConfig,
   WaterSourceAvailabilitySummary,
 } from "@/types/database";
 import {
-  WATER_SOURCE_TYPES,
+  RAW_WATER_SOURCES,
   WATER_SOURCE_STATUSES,
   WATER_SOURCE_VERIFICATION_STATUSES,
   MEASUREMENT_PARAMETERS_INFO,
@@ -225,8 +224,8 @@ export function WaterSourceDetailView({ id, role }: WaterSourceDetailViewProps) 
     });
   }
 
-  const getTypeLabel = (type: WaterSourceType) => {
-    return WATER_SOURCE_TYPES.find((t) => t.value === type)?.label || type;
+  const getRawSourceMeta = (src?: string) => {
+    return RAW_WATER_SOURCES.find((s) => s.value === src) || RAW_WATER_SOURCES[0];
   };
 
   const getStatusBadge = (status: WaterSourceStatus) => {
@@ -338,14 +337,18 @@ export function WaterSourceDetailView({ id, role }: WaterSourceDetailViewProps) 
                 {getStatusBadge(waterSource.status)}
                 {getVerificationBadge(waterSource.verification_status)}
               </div>
-              <p className="text-xs sm:text-sm text-slate-500 mt-1 flex items-center gap-2">
-                <span>{getTypeLabel(waterSource.type)}</span>
-                <span>&bull;</span>
-                <span className="flex items-center gap-1">
+              <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+                  Bak Reservoir Air Bersih
+                </span>
+                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-lg text-xs font-semibold border ${getRawSourceMeta(waterSource.raw_water_source || waterSource.type).badgeClass}`}>
+                  Asal: {getRawSourceMeta(waterSource.raw_water_source || waterSource.type).label}
+                </span>
+                <span className="text-xs text-slate-400 flex items-center gap-1">
                   <Building2 className="w-3.5 h-3.5 text-slate-400" />
                   {waterSource.city_name}
                 </span>
-              </p>
+              </div>
             </div>
           </div>
 
@@ -448,7 +451,8 @@ export function WaterSourceDetailView({ id, role }: WaterSourceDetailViewProps) 
       {/* Ringkasan Kondisi Ketersediaan Air */}
       <SourceAvailabilitySummaryCard
         waterSourceName={waterSource.name}
-        waterSourceType={waterSource.type}
+        rawWaterSource={waterSource.raw_water_source || waterSource.type}
+        waterSourceType={waterSource.raw_water_source || waterSource.type}
         operationalStatus={waterSource.status}
         verificationStatus={waterSource.verification_status}
         summary={availabilitySummary}
@@ -484,14 +488,38 @@ export function WaterSourceDetailView({ id, role }: WaterSourceDetailViewProps) 
               </p>
             </div>
 
-            {waterSource.type === "tandon" && hasCapacity && (
+            {hasCapacity && (
               <div>
                 <span className="font-semibold text-slate-500 block uppercase tracking-wider text-[10px]">
-                  Kapasitas Maksimal Tandon
+                  Kapasitas Wadah Reservoir
                 </span>
                 <p className="text-slate-800 font-mono font-bold mt-0.5 text-sm">
                   {waterSource.capacity_liter!.toLocaleString("id-ID")} Liter
                 </p>
+                {waterSource.current_volume_liter !== null && waterSource.current_volume_liter !== undefined && (
+                  <div className="mt-1.5 space-y-1">
+                    <div className="flex items-center justify-between text-xs text-slate-500 font-mono">
+                      <span>Volume Tersedia: {waterSource.current_volume_liter.toLocaleString("id-ID")} L</span>
+                      <span>
+                        {Math.min(
+                          100,
+                          Math.round((waterSource.current_volume_liter / waterSource.capacity_liter!) * 100)
+                        )}%
+                      </span>
+                    </div>
+                    <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-blue-500 rounded-full"
+                        style={{
+                          width: `${Math.min(
+                            100,
+                            Math.round((waterSource.current_volume_liter / waterSource.capacity_liter!) * 100)
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>

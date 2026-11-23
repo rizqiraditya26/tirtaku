@@ -19,10 +19,10 @@ import type {
   WaterSourceMeasurementConfig,
   MeasurementParameter,
   MeasurementUnit,
+  RawWaterSource,
   WaterSourceType,
 } from "@/types/database";
 import {
-  SOURCE_TYPE_PARAMETERS,
   PARAMETER_UNITS,
   MEASUREMENT_PARAMETERS_INFO,
   MEASUREMENT_UNITS_LABEL,
@@ -31,7 +31,8 @@ import {
 interface MeasurementConfigPanelProps {
   waterSourceId: string;
   waterSourceName: string;
-  waterSourceType: WaterSourceType;
+  waterSourceType?: WaterSourceType;
+  rawWaterSource?: RawWaterSource;
   initialConfigs: WaterSourceMeasurementConfig[];
   onConfigsUpdated: () => void;
   canManage: boolean; // Superadmin, Admin, Officer = true; Driver = false
@@ -40,7 +41,6 @@ interface MeasurementConfigPanelProps {
 export function MeasurementConfigPanel({
   waterSourceId,
   waterSourceName,
-  waterSourceType,
   initialConfigs,
   onConfigsUpdated,
   canManage,
@@ -50,19 +50,18 @@ export function MeasurementConfigPanel({
   const [editTarget, setEditTarget] =
     useState<WaterSourceMeasurementConfig | null>(null);
 
-  // Form states - Add
-  const allowedParameters = SOURCE_TYPE_PARAMETERS[waterSourceType] || [];
+  // Form states - Add (Fasilitas bak reservoir menggunakan parameter tunggal Ketinggian Muka Air / TMA)
+  const allowedParameters: MeasurementParameter[] = ["water_level"];
   const existingParamKeys = initialConfigs.map((c) => c.parameter);
   const availableToAdd = allowedParameters.filter(
     (p) => !existingParamKeys.includes(p)
   );
 
   const [selectedParam, setSelectedParam] = useState<MeasurementParameter>(
-    availableToAdd[0] || allowedParameters[0] || "volume"
+    availableToAdd[0] || "water_level"
   );
   const [selectedUnit, setSelectedUnit] = useState<MeasurementUnit>(
-    PARAMETER_UNITS[availableToAdd[0] || allowedParameters[0] || "volume"]?.[0] ||
-      "liter"
+    PARAMETER_UNITS[availableToAdd[0] || "water_level"]?.[0] || "cm"
   );
   const [addWarning, setAddWarning] = useState("");
   const [addCritical, setAddCritical] = useState("");
@@ -292,7 +291,7 @@ export function MeasurementConfigPanel({
             Belum ada parameter pengukuran yang dikonfigurasi
           </p>
           <p className="text-xs text-slate-500 max-w-md mx-auto">
-            Sumber air jenis <strong>{waterSourceType}</strong> mendukung parameter:{" "}
+            Fasilitas bak reservoir mendukung parameter:{" "}
             {allowedParameters
               .map((p) => MEASUREMENT_PARAMETERS_INFO[p]?.label)
               .join(", ")}

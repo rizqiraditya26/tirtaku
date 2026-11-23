@@ -92,22 +92,23 @@ Aturan Matriks Status Kota:
 
 Hanya boleh ada satu profil `superadmin`. Superadmin harus aktif dan `city_id = NULL`. Role lain wajib memiliki `city_id`.
 
-### 3.3 `water_sources`
+### 3.3 `water_sources` (Bak Penampungan / Reservoir Air Bersih)
 
-Kolom: `id`, `city_id`, `name`, `type`, `status`, `verification_status`, `deleted_at`, `capacity_liter`, `current_volume_liter`, `latitude`, `longitude`, `address`, `created_at`, `updated_at`.
+Seluruh titik pasokan air bersih untuk pengisian truk tangki bantuan diseragamkan sebagai fasilitas **Bak Penampungan / Reservoir Air Bersih** (stasiun pengisian / hidran PDAM Tirta Moedal). Kolom `type` lama dihapus dan digantikan oleh `raw_water_source` untuk mencatat asal air baku hasil olahan.
+
+Kolom: `id`, `city_id`, `name`, `raw_water_source`, `status`, `verification_status`, `deleted_at`, `capacity_liter`, `current_volume_liter`, `latitude`, `longitude`, `address`, `created_at`, `updated_at`.
 
 Aturan:
-- `type`: `tandon`, `sumur_bor`, `sungai`, `danau`, `waduk`, `mata_air`.
+- Fasilitas Fisik: Seluruh sumber air adalah **Bak Reservoir / Bak Penampungan Air Bersih**.
+- `raw_water_source` (Asal Air Baku): `air_permukaan` (Sungai Kaligarang/Klambu olahan IPA PDAM), `mata_air` (Mata Air Alami Pegunungan), `sumur_bor` (Air Tanah Dalam / Sumur Artetis PDAM), `lainnya` (Pasokan Lainnya).
+- `capacity_liter`: Wajib diisi pada form/API, bernilai positif dan finite (kapasitas wadah tampung reservoir).
+- `current_volume_liter`: Volume air yang sedang tertampung di bak (nullable/diperbarui otomatis oleh trigger untuk pembacaan parameter volume).
 - `status`: Kondisi fisik/ketersediaan terpadu sumber air: `belum_diketahui`, `normal`, `waspada`, `kritis`, `aman`. Sumber baru dimulai dengan `belum_diketahui` (atau `normal` jika ada input awal).
-- `verification_status`: Status administratif verifikasi petugas lapangan, hanya memiliki dua nilai: `menunggu_verifikasi` atau `terverifikasi`.
+- `verification_status`: Status administratif verifikasi petugas lapangan: `menunggu_verifikasi` atau `terverifikasi`.
 - Setiap kali kondisi fisik (`status`) berubah akibat hasil pengukuran baru atau perubahan data, trigger database secara otomatis mengembalikan `verification_status = 'menunggu_verifikasi'`.
 - Tombol aksi verifikasi langsung: Jika `menunggu_verifikasi`, petugas dapat menekan "Verifikasi" (`terverifikasi`). Jika `terverifikasi`, petugas dapat menekan "Batalkan Verifikasi" (`menunggu_verifikasi`).
 - `deleted_at`: Soft delete timestamp (nullable). Sumber air tidak dapat dihapus secara fisik (hard delete dicegah oleh trigger). Admin/Officer hanya melihat data aktif (`deleted_at IS NULL`). Hanya Superadmin yang dapat melihat data terhapus dan melakukan pemulihan (*restore*).
 - Sumber air tidak dapat dihapus (soft delete) bila masih memiliki distribusi aktif berstatus `dijadwalkan` atau `proses`.
-- Form pembuatan sumber air tidak lagi meminta volume generik untuk semua sumber air. Input pengukuran awal disesuaikan dengan parameter spesifik tiap jenis sumber air (tandon: volume; sumur bor: kedalaman; sungai/danau/waduk: tinggi muka air/debit; mata air: debit).
-- `capacity_liter` nullable; jika ada harus positif dan finite.
-- `current_volume_liter` nullable; jika ada minimal 0, finite, dan tidak melebihi kapasitas jika kapasitas diisi (diperbarui otomatis oleh trigger untuk tipe tandon/parameter volume).
-- Koordinat boleh kosong berpasangan; jika terisi harus valid.
 - Sumber yang dipakai distribusi aktif harus berstatus `aman` atau `normal` dan tidak berstatus `kritis`. Status sumber tidak dapat diubah ke `kritis` selama masih dipakai distribusi aktif.
 
 ### 3.4 `drought_reports`
@@ -152,19 +153,19 @@ Aturan:
 - Satu driver dan satu armada maksimal memiliki satu distribusi aktif (`dijadwalkan`/`proses`) pada satu waktu.
 - Untuk distribusi aktif: driver harus role `driver`, aktif, dan satu kota; armada harus satu kota dan tersedia saat penugasan/aktivasi; sumber air harus satu kota dan status `aman`; laporan yang ditautkan harus satu kota.
 
-### 3.7 `water_source_measurement_configs`
+### 3.7 `water_source_measurement_configs` (Konfigurasi Pengukuran Bak Reservoir)
 
 Kolom aktual: `id`, `water_source_id`, `parameter`, `unit`, `threshold_direction`, `warning_threshold`, `critical_threshold`, `is_active`, `created_at`, `updated_at`.
 
 Aturan:
-- FK `water_source_id` mengacu ke `water_sources`; konfigurasi terikat pada satu sumber air.
+- FK `water_source_id` mengacu ke `water_sources`; konfigurasi terikat pada satu sumber air (bak penampungan).
 - Unique `(water_source_id, parameter)`: satu sumber hanya memiliki satu konfigurasi untuk setiap parameter.
-- Parameter: `volume`, `depth_to_water`, `water_level`, `discharge`.
-- Satuan: `liter`; `cm`/`m`; `liter_per_second`/`m3_per_second`, sesuai parameter.
-- Arah threshold: `lower_is_worse` untuk volume, water_level, discharge; `higher_is_worse` untuk depth_to_water.
-- Nilai threshold harus finite dan non-negatif. `warning_threshold` dan `critical_threshold` harus sama-sama NULL atau sama-sama terisi, dengan urutan yang sesuai arah threshold.
-- Parameter harus sesuai dengan jenis sumber: tandon-volume; sumur_bor-depth_to_water; sungai-water_level dan/atau discharge; danau/waduk-water_level; mata_air-discharge.
-- Satu sumber air dapat memiliki beberapa konfigurasi parameter aktif.
+- Parameter (diselaraskan untuk bak penampungan): `water_level` (Tinggi Muka Air - TMA) dan `volume` (Volume Air Tersedia).
+- Satuan: `water_level` menggunakan `cm` atau `m`; `volume` menggunakan `liter`.
+- Arah threshold: Seluruh parameter bak reservoir menggunakan `lower_is_worse` (nilai semakin kecil mengindikasikan air surut/kritis).
+- Nilai threshold harus finite dan non-negatif. `warning_threshold` dan `critical_threshold` harus sama-sama NULL atau sama-sama terisi, dengan urutan `warning_threshold > critical_threshold`.
+- Kompatibilitas Sensor IoT: Format parameter `water_level` ini kompatibel langsung dengan sensor ultrasonik tahan air (waterproof ultrasonic sensor JSN-SR04T) yang dipasang menghadap ke bawah dari bibir/tutup bak reservoir.
+- Satu sumber air dapat memiliki konfigurasi parameter aktif TMA dan/atau Volume.
 - Perubahan parameter, unit, atau arah threshold dibatasi jika sudah ada pembacaan terkait. Ikuti penolakan database, jangan mengakalinya.
 
 ### 3.8 `water_source_readings`
@@ -408,12 +409,14 @@ Setiap tahap adalah unit kerja tersendiri. Jangan lanjut ke tahap berikutnya seb
 
 **Kriteria selesai:** user creation via modal, scope, deactivation, profile edit via modal, kolom & input dinamis unit/instansi, penyembunyian hierarki superadmin dan ID teknis, auto-refresh, serta error handling teruji. Uji request dengan city_id/role palsu tidak boleh berhasil.
 
-### Tahap 5 — Modul sumber air
+### Tahap 5 — Modul sumber air (Standarisasi Bak Reservoir & Asal Air Baku)
 
-- [x] Daftar sumber air dengan filter nama, tipe, status kondisi, status verifikasi (cakupan kota untuk admin/officer, cakupan nasional & filter kota untuk superadmin).
-- [x] Form tambah: `name`, `type`, address, optional coordinates. Form tidak lagi meminta input volume generik untuk semua sumber air; parameter input disesuaikan dengan jenis sumber air (`tandon`: volume & kapasitas; `sumur_bor`: kedalaman muka air; `sungai`: TMA/debit; `danau`/`waduk`: TMA; `mata_air`: debit). `city_id` ditentukan server.
+- [x] Standarisasi seluruh fasilitas pengambilan air bersih truk tangki menjadi **Bak Penampungan / Reservoir Air Bersih** (stasiun hidran/pengisian PDAM).
+- [x] Penghapusan kolom `type` dan digantikan kolom `raw_water_source` (`air_permukaan`, `mata_air`, `sumur_bor`, `lainnya`).
+- [x] Daftar sumber air dengan filter nama, asal air baku (`raw_water_source`), status kondisi, status verifikasi (cakupan kota untuk admin/officer, cakupan nasional & filter kota untuk superadmin).
+- [x] Form tambah: `name`, `raw_water_source`, `capacity_liter` (wajib), address, optional coordinates. Pengukuran awal fokus pada parameter bak: Tinggi Muka Air (`water_level` dalam cm/m) atau Volume (`volume` dalam liter). `city_id` ditentukan server.
 - [x] Status awal kondisi sumber: `belum_diketahui` (atau `normal` jika ada input awal). Status verifikasi awal selalu `menunggu_verifikasi`.
-- [x] Detail sumber air (`/[id]`) murni **read-only** (informasi dasar, peta lokasi Leaflet, ringkasan kondisi ketersediaan, riwayat pembacaan, dan riwayat verifikasi).
+- [x] Detail sumber air (`/[id]`) murni **read-only** (identitas bak reservoir, badge asal air baku, kapasitas wadah tampung & volume, peta lokasi Leaflet, ringkasan kondisi ketersediaan, riwayat pembacaan, dan riwayat verifikasi).
 - [x] Tombol verifikasi langsung: Penggantian icon ubah status kelayakan lama menjadi tombol aksi "Verifikasi" (`terverifikasi`) dan "Batalkan Verifikasi" (`menunggu_verifikasi`) yang mencatat riwayat perubahan ke `water_source_status_history`.
 - [x] Halaman edit sumber air (`/[id]/edit`) memusatkan pengubahan data sumber air sekaligus **konfigurasi parameter pengukuran** dan ambang batas (threshold).
 - [x] Halaman baru pencatatan pengukuran manual (`/[id]/measurements/new`) dan penambahan tombol shortcut "Catat Pengukuran" pada tabel daftar sumber air.
@@ -424,7 +427,7 @@ Setiap tahap adalah unit kerja tersendiri. Jangan lanjut ke tahap berikutnya seb
   - Hanya Superadmin yang dapat melihat data sumber terhapus (tab khusus) dan melakukan pemulihan (*restore*).
   - Admin/Officer hanya melihat sumber aktif (`deleted_at IS NULL`).
 
-**Kriteria selesai:** penyesuaian skema database, form dinamis per tipe, halaman view read-only, tombol verifikasi langsung, konfigurasi terpusat di edit, navigasi pengukuran di tabel & halaman baru, serta soft delete & restore selesai dan terverifikasi.
+**Kriteria selesai:** penyesuaian skema database (hapus type, tambah raw_water_source), form bak reservoir terpadu, halaman view read-only, tombol verifikasi langsung, konfigurasi terpusat di edit, navigasi pengukuran di tabel & halaman baru, serta soft delete & restore selesai dan terverifikasi.
 
 ### Tahap 5A — Konfigurasi parameter dan pengukuran manual sumber air
 
@@ -440,10 +443,10 @@ Hak di atas harus divalidasi pada server dan RLS. Jangan mengandalkan penyembuny
 
 **Tahap 5A.1 — Konfigurasi parameter (Dipusatkan di Halaman Edit)**
 - [x] Gunakan `water_source_measurement_configs`.
-- [x] Tampilkan parameter sesuai tipe sumber: `tandon` → `volume`; `sumur_bor` → `depth_to_water`; `sungai` → `water_level` dan/atau `discharge`; `danau`/`waduk` → `water_level`; `mata_air` → `discharge`.
-- [x] Satuan: volume `liter`; depth/water_level `cm` atau `m`; discharge `liter_per_second` atau `m3_per_second`.
-- [x] Arah threshold: `lower_is_worse` untuk volume/water_level/discharge; `higher_is_worse` untuk depth_to_water.
-- [x] Satu sumber boleh memiliki beberapa parameter aktif. Hormati unique constraint `(water_source_id, parameter)`.
+- [x] Tampilkan parameter tunggal untuk bak reservoir: `water_level` (TMA dalam cm atau m). Pilihan volume air ditiadakan dari parameter pengukuran. Kompatibel dengan sensor ultrasonik waterproof JSN-SR04T.
+- [x] Satuan: water_level `cm` atau `m`.
+- [x] Arah threshold: `lower_is_worse` (nilai makin kecil = air makin surut / waspada / kritis).
+- [x] Satu sumber memiliki satu parameter aktif TMA. Hormati unique constraint `(water_source_id, parameter)`.
 - [x] Pengaktifan kembali parameter nonaktif tanpa membuat duplikasi; validasi pasangan threshold NULL atau finite sesuai arah threshold.
 - [x] Diposisikan di dalam halaman edit sumber air (`/[id]/edit`) agar halaman view tetap read-only.
 

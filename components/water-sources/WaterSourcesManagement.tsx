@@ -24,13 +24,12 @@ import {
 } from "lucide-react";
 import type {
   WaterSource,
-  WaterSourceType,
   WaterSourceStatus,
   WaterSourceVerificationStatus,
   City,
 } from "@/types/database";
 import {
-  WATER_SOURCE_TYPES,
+  RAW_WATER_SOURCES,
   WATER_SOURCE_STATUSES,
   WATER_SOURCE_VERIFICATION_STATUSES,
 } from "@/types/database";
@@ -81,7 +80,7 @@ export function WaterSourcesManagement({
 
   // Filter states
   const [search, setSearch] = useState("");
-  const [typeFilter, setTypeFilter] = useState<string>("all");
+  const [rawSourceFilter, setRawSourceFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [verificationFilter, setVerificationFilter] = useState<string>("all");
   const [cityFilter, setCityFilter] = useState<string>("all");
@@ -97,7 +96,7 @@ export function WaterSourcesManagement({
   const reloadData = useCallback(async () => {
     try {
       const params = new URLSearchParams();
-      if (typeFilter !== "all") params.set("type", typeFilter);
+      if (rawSourceFilter !== "all") params.set("raw_water_source", rawSourceFilter);
       if (statusFilter !== "all") params.set("status", statusFilter);
       if (verificationFilter !== "all") params.set("verification", verificationFilter);
       if (search.trim()) params.set("search", search.trim());
@@ -132,7 +131,7 @@ export function WaterSourcesManagement({
       console.error("Gagal mengambil data:", err);
       setError(err instanceof Error ? err.message : "Terjadi kesalahan sistem.");
     }
-  }, [typeFilter, statusFilter, verificationFilter, search, cityFilter, deletedStatusTab, isSuperadmin]);
+  }, [rawSourceFilter, statusFilter, verificationFilter, search, cityFilter, deletedStatusTab, isSuperadmin]);
 
   useEffect(() => {
     let ignore = false;
@@ -141,7 +140,7 @@ export function WaterSourcesManagement({
       try {
         setError(null);
         const params = new URLSearchParams();
-        if (typeFilter !== "all") params.set("type", typeFilter);
+        if (rawSourceFilter !== "all") params.set("raw_water_source", rawSourceFilter);
         if (statusFilter !== "all") params.set("status", statusFilter);
         if (verificationFilter !== "all") params.set("verification", verificationFilter);
         if (search.trim()) params.set("search", search.trim());
@@ -188,7 +187,7 @@ export function WaterSourcesManagement({
     return () => {
       ignore = true;
     };
-  }, [typeFilter, statusFilter, verificationFilter, search, cityFilter, deletedStatusTab, isSuperadmin]);
+  }, [rawSourceFilter, statusFilter, verificationFilter, search, cityFilter, deletedStatusTab, isSuperadmin]);
 
   // Aksi Toggle Verifikasi Langsung dari Tabel
   async function handleDirectToggleVerification(sourceId: string, verify: boolean) {
@@ -260,8 +259,8 @@ export function WaterSourcesManagement({
     });
   }
 
-  const getTypeLabel = (type: WaterSourceType) => {
-    return WATER_SOURCE_TYPES.find((t) => t.value === type)?.label || type;
+  const getRawSourceMeta = (src?: string) => {
+    return RAW_WATER_SOURCES.find((s) => s.value === src) || RAW_WATER_SOURCES[0];
   };
 
   const getStatusBadge = (status: WaterSourceStatus) => {
@@ -516,17 +515,17 @@ export function WaterSourcesManagement({
             </div>
           )}
 
-          {/* Filter Tipe */}
-          <div className="relative min-w-[130px]">
+          {/* Filter Asal Air Baku */}
+          <div className="relative min-w-[150px]">
             <select
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
+              value={rawSourceFilter}
+              onChange={(e) => setRawSourceFilter(e.target.value)}
               className="w-full appearance-none pl-3 pr-8 py-2.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
-              <option value="all">Semua Tipe</option>
-              {WATER_SOURCE_TYPES.map((t) => (
-                <option key={t.value} value={t.value}>
-                  {t.label}
+              <option value="all">Semua Asal Air Baku</option>
+              {RAW_WATER_SOURCES.map((s) => (
+                <option key={s.value} value={s.value}>
+                  {s.label}
                 </option>
               ))}
             </select>
@@ -594,7 +593,7 @@ export function WaterSourcesManagement({
               Tidak ada sumber air yang ditemukan
             </h3>
             <p className="text-xs text-slate-500 max-w-sm mx-auto">
-              {search || typeFilter !== "all" || statusFilter !== "all" || verificationFilter !== "all"
+              {search || rawSourceFilter !== "all" || statusFilter !== "all" || verificationFilter !== "all"
                 ? "Tidak ada data yang cocok dengan kriteria filter saat ini."
                 : "Belum ada titik sumber air yang terdaftar. Tambahkan sumber air baru melalui tombol di atas."}
             </p>
@@ -604,8 +603,9 @@ export function WaterSourcesManagement({
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-slate-500 font-semibold text-xs uppercase tracking-wider border-b border-slate-200">
                 <tr>
-                  <th className="py-3.5 px-4">Nama Sumber Air</th>
-                  <th className="py-3.5 px-4">Tipe</th>
+                  <th className="py-3.5 px-4">Nama Fasilitas Reservoir</th>
+                  <th className="py-3.5 px-4">Asal Air Baku</th>
+                  <th className="py-3.5 px-4">Kapasitas &amp; Sisa</th>
                   {isSuperadmin && <th className="py-3.5 px-4">Wilayah Kota</th>}
                   <th className="py-3.5 px-4">Kondisi Ketersediaan</th>
                   <th className="py-3.5 px-4">Status Verifikasi</th>
@@ -618,6 +618,7 @@ export function WaterSourcesManagement({
                 {waterSources.map((ws) => {
                   const isDeleted = ws.deleted_at !== null;
                   const isVerified = ws.verification_status === "terverifikasi";
+                  const rawMeta = getRawSourceMeta(ws.raw_water_source || ws.type);
 
                   return (
                     <tr
@@ -648,11 +649,23 @@ export function WaterSourcesManagement({
                         )}
                       </td>
 
-                      {/* Tipe */}
+                      {/* Asal Air Baku */}
                       <td className="py-3.5 px-4">
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 text-slate-700">
-                          {getTypeLabel(ws.type)}
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium border ${rawMeta.badgeClass}`}>
+                          {rawMeta.label}
                         </span>
+                      </td>
+
+                      {/* Kapasitas & Sisa Volume */}
+                      <td className="py-3.5 px-4 text-xs font-mono">
+                        <div className="font-semibold text-slate-800">
+                          {ws.capacity_liter ? `${ws.capacity_liter.toLocaleString("id-ID")} L` : "-"}
+                        </div>
+                        {ws.current_volume_liter !== null && ws.current_volume_liter !== undefined && (
+                          <span className="text-[11px] text-slate-500 block">
+                            Sisa: {ws.current_volume_liter.toLocaleString("id-ID")} L
+                          </span>
+                        )}
                       </td>
 
                       {/* Kota (Superadmin) */}

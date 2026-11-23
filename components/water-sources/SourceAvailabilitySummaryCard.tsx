@@ -11,6 +11,7 @@ import {
   Sliders,
 } from "lucide-react";
 import type {
+  RawWaterSource,
   WaterSourceType,
   WaterSourceStatus,
   WaterSourceVerificationStatus,
@@ -24,7 +25,8 @@ import {
 
 interface SourceAvailabilitySummaryCardProps {
   waterSourceName: string;
-  waterSourceType: WaterSourceType;
+  waterSourceType?: WaterSourceType;
+  rawWaterSource?: RawWaterSource;
   operationalStatus?: WaterSourceStatus;
   verificationStatus?: WaterSourceVerificationStatus;
   summary: WaterSourceAvailabilitySummary | null;

@@ -5,10 +5,8 @@ import type {
   MeasurementParameter,
   MeasurementUnit,
   ThresholdDirection,
-  WaterSourceType,
 } from "@/types/database";
 import {
-  SOURCE_TYPE_PARAMETERS,
   PARAMETER_UNITS,
   PARAMETER_DIRECTIONS,
 } from "@/types/database";
@@ -39,7 +37,7 @@ export async function GET(
   // 1. Ambil sumber air & cek batas wilayah kota
   const { data: waterSource, error: wsError } = await supabaseAdmin
     .from("water_sources")
-    .select("id, name, type, city_id")
+    .select("id, name, raw_water_source, city_id")
     .eq("id", id)
     .maybeSingle();
 
@@ -115,7 +113,7 @@ export async function PATCH(
   // 1. Ambil data sumber air & verifikasi hak akses kota
   const { data: waterSource, error: wsError } = await supabaseAdmin
     .from("water_sources")
-    .select("id, name, type, city_id")
+    .select("id, name, raw_water_source, city_id")
     .eq("id", id)
     .maybeSingle();
 
@@ -188,13 +186,12 @@ export async function PATCH(
         // Jika belum ada readings, validasi terhadap tipe sumber air
         const targetParam: MeasurementParameter =
           (body.parameter as MeasurementParameter) || existingConfig.parameter;
-        const wsType = waterSource.type as WaterSourceType;
-        const allowedParams = SOURCE_TYPE_PARAMETERS[wsType] || [];
+        const allowedParams: MeasurementParameter[] = ["water_level"];
 
         if (!allowedParams.includes(targetParam)) {
           return NextResponse.json(
             {
-              error: `Sumber air jenis "${wsType}" tidak mendukung parameter "${targetParam}".`,
+              error: `Fasilitas bak reservoir hanya mendukung parameter Ketinggian Muka Air (water_level). Parameter "${targetParam}" tidak diizinkan.`,
             },
             { status: 400 }
           );

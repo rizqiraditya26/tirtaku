@@ -3,7 +3,7 @@ import { verifyOperationalApi } from "@/lib/auth/verifyOperationalApi";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type {
   WaterSource,
-  WaterSourceType,
+  RawWaterSource,
   WaterSourceStatus,
   WaterSourceVerificationStatus,
   City,
@@ -12,18 +12,15 @@ import type {
   MeasurementUnit,
 } from "@/types/database";
 import {
-  SOURCE_TYPE_PARAMETERS,
   PARAMETER_UNITS,
   PARAMETER_DIRECTIONS,
 } from "@/types/database";
 
-const VALID_TYPES: WaterSourceType[] = [
-  "tandon",
-  "sumur_bor",
-  "sungai",
-  "danau",
-  "waduk",
+const VALID_RAW_SOURCES: RawWaterSource[] = [
+  "air_permukaan",
   "mata_air",
+  "sumur_bor",
+  "lainnya",
 ];
 
 /**
@@ -42,7 +39,7 @@ export async function GET(request: NextRequest) {
   }
 
   const { searchParams } = new URL(request.url);
-  const typeFilter = searchParams.get("type");
+  const rawSourceFilter = searchParams.get("raw_water_source") || searchParams.get("type");
   const statusFilter = searchParams.get("status");
   const verificationFilter = searchParams.get("verification");
   const searchQuery = searchParams.get("search")?.trim().toLowerCase();
@@ -68,7 +65,7 @@ export async function GET(request: NextRequest) {
       id,
       city_id,
       name,
-      type,
+      raw_water_source,
       status,
       verification_status,
       deleted_at,
@@ -102,8 +99,8 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  if (typeFilter && typeFilter !== "all" && VALID_TYPES.includes(typeFilter as WaterSourceType)) {
-    query = query.eq("type", typeFilter);
+  if (rawSourceFilter && rawSourceFilter !== "all" && VALID_RAW_SOURCES.includes(rawSourceFilter as RawWaterSource)) {
+    query = query.eq("raw_water_source", rawSourceFilter);
   }
 
   if (statusFilter && statusFilter !== "all") {
@@ -181,12 +178,16 @@ export async function GET(request: NextRequest) {
         : ws.status || "belum_diketahui"
     ) as WaterSourceStatus;
 
+    const wsRow = ws as Record<string, unknown>;
+    const rawVal = (wsRow.raw_water_source || wsRow.type || "air_permukaan") as RawWaterSource;
+
     return {
       id: ws.id,
       city_id: ws.city_id,
       city_name: cityMap.get(ws.city_id) || "Kota Tidak Diketahui",
       name: ws.name,
-      type: ws.type as WaterSourceType,
+      raw_water_source: rawVal,
+      type: rawVal,
       status: effectiveStatus,
       verification_status: (ws.verification_status || "menunggu_verifikasi") as WaterSourceVerificationStatus,
       deleted_at: ws.deleted_at || null,
@@ -273,7 +274,8 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const {
       name,
-      type,
+      raw_water_source: rawSourceInput,
+      type: legacyType,
       city_id: rawCityId,
       capacity_liter: rawCapacity,
       latitude: rawLat,
@@ -295,12 +297,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 2. Validasi Tipe
-    if (!VALID_TYPES.includes(type)) {
+    // 2. Validasi Asal Air Baku (raw_water_source)
+    const raw_water_source = (rawSourceInput || legacyType) as RawWaterSource;
+    if (!raw_water_source || !VALID_RAW_SOURCES.includes(raw_water_source)) {
       return NextResponse.json(
         {
           error:
-            "Tipe sumber air tidak valid. Pilihan: tandon, sumur_bor, sungai, danau, waduk, mata_air.",
+            "Asal air baku tidak valid. Pilihan: air_permukaan, mata_air, sumur_bor, lainnya.",
         },
         { status: 400 }
       );
@@ -337,13 +340,13 @@ export async function POST(request: NextRequest) {
       cityId = auth.cityId!;
     }
 
-    // 4. Validasi Kapasitas (khusus tandon)
+    // 4. Validasi Kapasitas Wadah Tampung Reservoir (wajib diisi, > 0)
     let capacity_liter: number | null = null;
-    if (type === "tandon" && rawCapacity !== undefined && rawCapacity !== null && rawCapacity !== "") {
+    if (rawCapacity !== undefined && rawCapacity !== null && rawCapacity !== "") {
       const capNum = Number(rawCapacity);
       if (isNaN(capNum) || capNum <= 0) {
         return NextResponse.json(
-          { error: "Kapasitas maksimum tandon harus berupa angka lebih besar dari 0 liter." },
+          { error: "Kapasitas wadah reservoir harus berupa angka lebih besar dari 0 liter." },
           { status: 400 }
         );
       }
@@ -390,7 +393,8 @@ export async function POST(request: NextRequest) {
     }
 
     // 6. Validasi Parameter & Pengukuran Awal (opsional saat registrasi)
-    const allowedParams = SOURCE_TYPE_PARAMETERS[type as WaterSourceType] || [];
+    // Seluruh fasilitas bak reservoir menggunakan parameter tunggal water_level (TMA)
+    const allowedParams: MeasurementParameter[] = ["water_level"];
     let initialParam: MeasurementParameter | null = null;
     let initialUnit: MeasurementUnit | null = null;
 
@@ -398,7 +402,7 @@ export async function POST(request: NextRequest) {
       if (!allowedParams.includes(rawParam as MeasurementParameter)) {
         return NextResponse.json(
           {
-            error: `Parameter "${rawParam}" tidak sesuai untuk jenis sumber air "${type}". Pilihan: ${allowedParams.join(", ")}.`,
+            error: `Parameter "${rawParam}" tidak sesuai. Fasilitas bak reservoir menggunakan parameter Ketinggian Muka Air (water_level).`,
           },
           { status: 400 }
         );
@@ -415,10 +419,10 @@ export async function POST(request: NextRequest) {
         );
       }
       initialUnit = (rawUnit as MeasurementUnit) || allowedUnits[0];
-    } else if (allowedParams.length > 0) {
-      // Default ke parameter pertama untuk jenis sumber air tersebut
-      initialParam = allowedParams[0];
-      initialUnit = PARAMETER_UNITS[initialParam]?.[0] || "liter";
+    } else {
+      // Default ke water_level (cm) untuk sensor ultrasonik bak reservoir
+      initialParam = "water_level";
+      initialUnit = "cm";
     }
 
     // Validasi nilai pengukuran awal jika diisi
@@ -431,10 +435,10 @@ export async function POST(request: NextRequest) {
           { status: 400 }
         );
       }
-      if (type === "tandon" && capacity_liter !== null && valNum > capacity_liter) {
+      if (initialParam === "volume" && capacity_liter !== null && valNum > capacity_liter) {
         return NextResponse.json(
           {
-            error: `Volume air awal (${valNum.toLocaleString()} L) tidak boleh melebihi kapasitas tandon (${capacity_liter.toLocaleString()} L).`,
+            error: `Volume air awal (${valNum.toLocaleString()} L) tidak boleh melebihi kapasitas wadah reservoir (${capacity_liter.toLocaleString()} L).`,
           },
           { status: 400 }
         );
@@ -448,11 +452,11 @@ export async function POST(request: NextRequest) {
       .insert({
         city_id: cityId,
         name: trimmedName,
-        type,
+        raw_water_source,
         status: "belum_diketahui",
         verification_status: "menunggu_verifikasi",
         capacity_liter,
-        current_volume_liter: type === "tandon" ? initialMeasuredValue : null,
+        current_volume_liter: initialParam === "volume" ? initialMeasuredValue : null,
         latitude,
         longitude,
         address: typeof address === "string" ? address.trim() || null : null,

@@ -3,18 +3,16 @@ import { verifyOperationalApi } from "@/lib/auth/verifyOperationalApi";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type {
   WaterSource,
-  WaterSourceType,
+  RawWaterSource,
   WaterSourceStatus,
   WaterSourceVerificationStatus,
 } from "@/types/database";
 
-const VALID_TYPES: WaterSourceType[] = [
-  "tandon",
-  "sumur_bor",
-  "sungai",
-  "danau",
-  "waduk",
+const VALID_RAW_SOURCES: RawWaterSource[] = [
+  "air_permukaan",
   "mata_air",
+  "sumur_bor",
+  "lainnya",
 ];
 const VALID_STATUSES: WaterSourceStatus[] = [
   "belum_diketahui",
@@ -54,7 +52,7 @@ export async function GET(
       id,
       city_id,
       name,
-      type,
+      raw_water_source,
       status,
       verification_status,
       deleted_at,
@@ -110,7 +108,7 @@ export async function GET(
       water_source_id,
       city_id,
       water_source_name,
-      water_source_type,
+      raw_water_source,
       verification_status,
       deleted_at,
       active_parameter_count,
@@ -144,12 +142,16 @@ export async function GET(
       .eq("id", id);
   }
 
+  const rawSourceRow = rawSource as Record<string, unknown>;
+  const rawVal = (rawSourceRow.raw_water_source || rawSourceRow.type || "air_permukaan") as RawWaterSource;
+
   const waterSource: WaterSource = {
     id: rawSource.id,
     city_id: rawSource.city_id,
     city_name: cityName,
     name: rawSource.name,
-    type: rawSource.type as WaterSourceType,
+    raw_water_source: rawVal,
+    type: rawVal,
     status: effectiveStatus as WaterSourceStatus,
     verification_status: (rawSource.verification_status || "menunggu_verifikasi") as WaterSourceVerificationStatus,
     deleted_at: rawSource.deleted_at || null,
@@ -252,17 +254,19 @@ export async function PATCH(
       updatePayload.name = trimmed;
     }
 
-    // C. Pengubahan Tipe (Dilarang demi integritas relasi parameter & pembacaan)
-    if (body.type !== undefined) {
-      if (!VALID_TYPES.includes(body.type) || body.type !== existing.type) {
+    // C. Pengubahan Asal Air Baku (raw_water_source)
+    const rawWaterSourceInput = body.raw_water_source || body.type;
+    if (rawWaterSourceInput !== undefined) {
+      if (!VALID_RAW_SOURCES.includes(rawWaterSourceInput)) {
         return NextResponse.json(
           {
             error:
-              "Tipe sumber air tidak dapat diubah setelah didaftarkan demi menjaga integritas parameter dan riwayat pengukuran.",
+              "Asal air baku tidak valid. Pilihan: air_permukaan, mata_air, sumur_bor, lainnya.",
           },
           { status: 400 }
         );
       }
+      updatePayload.raw_water_source = rawWaterSourceInput;
     }
 
     // D. Pengubahan Kapasitas & Volume Terkini

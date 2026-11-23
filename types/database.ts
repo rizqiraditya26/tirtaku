@@ -85,20 +85,23 @@ export type WaterSourceVerificationStatus =
   | "menunggu_verifikasi"
   | "terverifikasi";
 
-export type WaterSourceType =
-  | "tandon"
+export type RawWaterSource =
+  | "air_permukaan"
+  | "mata_air"
   | "sumur_bor"
-  | "sungai"
-  | "danau"
-  | "waduk"
-  | "mata_air";
+  | "lainnya";
+
+// Alias kompatibilitas
+export type WaterSourceType = RawWaterSource;
 
 export interface WaterSource {
   id: string;
   city_id: string;
   city_name?: string;
   name: string;
-  type: WaterSourceType;
+  raw_water_source: RawWaterSource;
+  // Fallback field untuk kompatibilitas transisi
+  type?: RawWaterSource;
   status: WaterSourceStatus;
   verification_status: WaterSourceVerificationStatus;
   deleted_at?: string | null;
@@ -116,42 +119,40 @@ export interface WaterSource {
   latest_measured_at?: string | null;
 }
 
-export const WATER_SOURCE_TYPES: {
-  value: WaterSourceType;
+export const RAW_WATER_SOURCES: {
+  value: RawWaterSource;
   label: string;
   description: string;
+  badgeClass: string;
 }[] = [
   {
-    value: "tandon",
-    label: "Tandon / Penampungan",
-    description: "Tangki atau tandon penampungan air buatan",
-  },
-  {
-    value: "sumur_bor",
-    label: "Sumur Bor / Artesis",
-    description: "Pengeboran air tanah dalam dengan pompa artesis",
-  },
-  {
-    value: "sungai",
-    label: "Sungai / Aliran Air",
-    description: "Aliran air permukaan yang dapat diolah atau disalurkan",
-  },
-  {
-    value: "danau",
-    label: "Danau Alami",
-    description: "Danau alami penampung air permukaan",
-  },
-  {
-    value: "waduk",
-    label: "Waduk / Embung",
-    description: "Penampungan air buatan skala menengah hingga besar",
+    value: "air_permukaan",
+    label: "Air Permukaan (Sungai / IPA)",
+    description: "Olahan IPA PDAM (Kaligarang / Kudu) dari sungai atau bendungan",
+    badgeClass: "bg-blue-50 text-blue-700 border-blue-200",
   },
   {
     value: "mata_air",
-    label: "Mata Air Alami",
-    description: "Sumber air alami yang memancar langsung dari formasi tanah/batuan",
+    label: "Mata Air Alami Pegunungan",
+    description: "Mata air alami perbukitan selatan (Moedal, Ancar, Kalidoh, Seleses)",
+    badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  },
+  {
+    value: "sumur_bor",
+    label: "Air Tanah Dalam (Sumur Artetis)",
+    description: "Pengeboran akuifer dalam / Deep Well PDAM",
+    badgeClass: "bg-amber-50 text-amber-700 border-amber-200",
+  },
+  {
+    value: "lainnya",
+    label: "Sumber Lainnya / Campuran",
+    description: "Pasokan air bersih lainnya yang telah melalui uji kelayakan konsumsi",
+    badgeClass: "bg-slate-50 text-slate-700 border-slate-200",
   },
 ];
+
+// Alias kompatibilitas
+export const WATER_SOURCE_TYPES = RAW_WATER_SOURCES;
 
 export const WATER_SOURCE_STATUSES: {
   value: WaterSourceStatus;
@@ -274,14 +275,19 @@ export interface WaterSourceMeasurementConfig {
   updated_at: string;
 }
 
-// Pemetaan parameter yang diizinkan untuk setiap jenis sumber air
-export const SOURCE_TYPE_PARAMETERS: Record<WaterSourceType, MeasurementParameter[]> = {
-  tandon: ["volume"],
-  sumur_bor: ["depth_to_water"],
-  sungai: ["water_level", "discharge"],
+// Pemetaan parameter yang diizinkan untuk fasilitas bak reservoir (fokus pada Ketinggian Muka Air / TMA)
+export const SOURCE_TYPE_PARAMETERS: Record<string, MeasurementParameter[]> = {
+  air_permukaan: ["water_level"],
+  mata_air: ["water_level"],
+  sumur_bor: ["water_level"],
+  lainnya: ["water_level"],
+  // Kompatibilitas transisi tipe lama
+  tandon: ["water_level"],
+  sumur_bor_lama: ["water_level"],
+  sungai: ["water_level"],
   danau: ["water_level"],
   waduk: ["water_level"],
-  mata_air: ["discharge"],
+  mata_air_lama: ["water_level"],
 };
 
 // Pemetaan satuan yang diizinkan untuk setiap parameter
@@ -414,7 +420,8 @@ export interface WaterSourceAvailabilitySummary {
   water_source_id: string;
   city_id: string;
   water_source_name?: string;
-  water_source_type?: WaterSourceType;
+  raw_water_source?: RawWaterSource;
+  water_source_type?: RawWaterSource;
   verification_status?: WaterSourceVerificationStatus;
   deleted_at?: string | null;
   active_parameter_count: number;

@@ -13,6 +13,7 @@ import {
   Info,
 } from "lucide-react";
 import type {
+  RawWaterSource,
   WaterSourceType,
   WaterSourceMeasurementConfig,
   AvailabilityCondition,
@@ -26,7 +27,8 @@ import {
 interface ManualReadingFormProps {
   waterSourceId: string;
   waterSourceName?: string;
-  waterSourceType: WaterSourceType;
+  waterSourceType?: WaterSourceType;
+  rawWaterSource?: RawWaterSource;
   capacityLiter?: number | null;
   configs: WaterSourceMeasurementConfig[];
   onSuccess: () => Promise<void> | void;

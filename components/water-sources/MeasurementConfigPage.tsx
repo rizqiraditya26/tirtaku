@@ -152,7 +152,7 @@ export function MeasurementConfigPage({ id, role }: MeasurementConfigPageProps) 
                 Parameter Pengukuran: {waterSource.name}
               </h1>
               <p className="text-xs sm:text-sm text-slate-500 flex items-center gap-2 mt-0.5">
-                <span className="capitalize font-medium">Jenis: {waterSource.type}</span>
+                <span className="font-medium">Bak Reservoir Air Bersih</span>
                 <span>&bull;</span>
                 <span className="flex items-center gap-1">
                   <Building2 className="w-3.5 h-3.5 text-slate-400" />
@@ -176,7 +176,7 @@ export function MeasurementConfigPage({ id, role }: MeasurementConfigPageProps) 
       <MeasurementConfigPanel
         waterSourceId={id}
         waterSourceName={waterSource.name}
-        waterSourceType={waterSource.type}
+        rawWaterSource={waterSource.raw_water_source || waterSource.type}
         initialConfigs={configs}
         onConfigsUpdated={loadData}
         canManage={true}

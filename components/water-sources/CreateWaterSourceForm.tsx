@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useTransition, useMemo } from "react";
+import { useState, useEffect, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -18,14 +18,13 @@ import {
   ChevronUp,
 } from "lucide-react";
 import type {
-  WaterSourceType,
+  RawWaterSource,
   City,
   MeasurementParameter,
   MeasurementUnit,
 } from "@/types/database";
 import {
-  WATER_SOURCE_TYPES,
-  SOURCE_TYPE_PARAMETERS,
+  RAW_WATER_SOURCES,
   PARAMETER_UNITS,
   MEASUREMENT_PARAMETERS_INFO,
   MEASUREMENT_UNITS_LABEL,
@@ -50,18 +49,15 @@ export function CreateWaterSourceForm({
   // State form
   const [cityId, setCityId] = useState<string>(currentCityId || "");
   const [name, setName] = useState("");
-  const [type, setType] = useState<WaterSourceType>("waduk");
+  const [rawWaterSource, setRawWaterSource] = useState<RawWaterSource>("air_permukaan");
   const [capacityLiter, setCapacityLiter] = useState<string>("");
   const [address, setAddress] = useState("");
   const [latitude, setLatitude] = useState<string>("");
   const [longitude, setLongitude] = useState<string>("");
 
-  // Parameter & Pengukuran Terkini Dinamis
-  const allowedParameters = useMemo(() => SOURCE_TYPE_PARAMETERS[type] || [], [type]);
-  const [selectedParam, setSelectedParam] = useState<MeasurementParameter>(
-    allowedParameters[0] || "water_level"
-  );
-  const [selectedUnit, setSelectedUnit] = useState<MeasurementUnit>("m");
+  // Parameter & Pengukuran Terkini (Fokus pada Ketinggian Muka Air / TMA - Sensor JSN-SR04T)
+  const selectedParam: MeasurementParameter = "water_level";
+  const [selectedUnit, setSelectedUnit] = useState<MeasurementUnit>("cm");
   const [currentValue, setCurrentValue] = useState<string>("");
 
   // Ambang Batas Opsional
@@ -69,25 +65,8 @@ export function CreateWaterSourceForm({
   const [warningThreshold, setWarningThreshold] = useState<string>("");
   const [criticalThreshold, setCriticalThreshold] = useState<string>("");
 
-  // Sinkronkan parameter dan unit ketika tipe sumber air berubah melalui handler
-  function handleTypeChange(newType: WaterSourceType) {
-    setType(newType);
-    const params = SOURCE_TYPE_PARAMETERS[newType] || [];
-    const firstParam = params[0] || "water_level";
-    setSelectedParam(firstParam);
-
-    const units = PARAMETER_UNITS[firstParam] || [];
-    setSelectedUnit(units[0] || "m");
-    setCurrentValue("");
-    setWarningThreshold("");
-    setCriticalThreshold("");
-  }
-
-  // Sinkronkan unit saat parameter berubah
-  function handleParamChange(param: MeasurementParameter) {
-    setSelectedParam(param);
-    const units = PARAMETER_UNITS[param] || [];
-    setSelectedUnit(units[0] || "m");
+  function handleRawWaterSourceChange(newSource: RawWaterSource) {
+    setRawWaterSource(newSource);
   }
 
   // Daftar kota untuk Superadmin
@@ -138,22 +117,20 @@ export function CreateWaterSourceForm({
       return;
     }
 
-    if (type === "tandon" && capacityLiter) {
-      const capNum = Number(capacityLiter);
-      if (isNaN(capNum) || capNum <= 0) {
-        setError("Kapasitas tandon harus berupa angka positif (lebih dari 0 liter).");
-        return;
-      }
+    if (!capacityLiter.trim()) {
+      setError("Kapasitas wadah reservoir wajib diisi.");
+      return;
+    }
+    const capNum = Number(capacityLiter);
+    if (isNaN(capNum) || capNum <= 0) {
+      setError("Kapasitas wadah reservoir harus berupa angka lebih besar dari 0 liter.");
+      return;
     }
 
     if (currentValue) {
       const valNum = Number(currentValue);
       if (isNaN(valNum) || valNum < 0) {
         setError("Nilai data pengukuran saat ini tidak boleh bernilai negatif.");
-        return;
-      }
-      if (type === "tandon" && capacityLiter && valNum > Number(capacityLiter)) {
-        setError("Volume air saat ini tidak boleh melebihi kapasitas maksimum tandon.");
         return;
       }
     }
@@ -184,8 +161,8 @@ export function CreateWaterSourceForm({
       try {
         const payload: Record<string, unknown> = {
           name: name.trim(),
-          type,
-          capacity_liter: type === "tandon" && capacityLiter ? Number(capacityLiter) : null,
+          raw_water_source: rawWaterSource,
+          capacity_liter: capNum,
           address: address.trim() || null,
           latitude: latitude.trim() ? Number(latitude) : null,
           longitude: longitude.trim() ? Number(longitude) : null,
@@ -319,41 +296,53 @@ export function CreateWaterSourceForm({
           )}
         </div>
 
-        {/* Bagian 2: Informasi Dasar & Jenis Sumber Air */}
+        {/* Bagian 2: Informasi Dasar & Asal Air Baku */}
         <div className="space-y-4 border-b border-slate-100 pb-5">
+          <div className="p-3.5 rounded-xl bg-blue-50/80 border border-blue-200 flex items-start gap-3">
+            <Droplets className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
+            <div>
+              <span className="text-xs font-bold text-blue-900 block">
+                Fasilitas Pasokan Air: Bak Penampungan / Reservoir Air Bersih
+              </span>
+              <span className="text-[11px] text-blue-700 leading-relaxed block mt-0.5">
+                Seluruh titik pasokan armada truk tangki diseragamkan sebagai fasilitas reservoir air bersih (stasiun pengisian / hidran PDAM Tirta Moedal).
+              </span>
+            </div>
+          </div>
+
           <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
             <Droplets className="w-4 h-4 text-blue-600" />
-            <span>Identitas Sumber Air</span>
+            <span>Identitas Fasilitas Reservoir</span>
           </h3>
 
           {/* Nama */}
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-slate-700">
-              Nama Sumber Air <span className="text-rose-500">*</span>
+              Nama Fasilitas / Stasiun Pengisian <span className="text-rose-500">*</span>
             </label>
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Contoh: Sumur Bor Artesis Kalisari, Embung Sendangmulyo"
+              placeholder="Contoh: Reservoir PDAM IPA Kaligarang, Hidran Moedal"
               required
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
 
-          {/* Tipe Sumber Air */}
+          {/* Asal Air Baku */}
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-slate-700">
-              Jenis Sumber Air <span className="text-rose-500">*</span>
+              Asal Air Baku <span className="text-rose-500">*</span>
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {WATER_SOURCE_TYPES.map((t) => {
-                const isSelected = type === t.value;
+              {RAW_WATER_SOURCES.map((s) => {
+                const isSelected = rawWaterSource === s.value;
                 return (
                   <button
-                    key={t.value}
+                    key={s.value}
                     type="button"
-                    onClick={() => handleTypeChange(t.value)}
+                    onClick={() => handleRawWaterSourceChange(s.value)}
                     className={`p-3 rounded-xl border text-left transition flex items-start gap-2.5 ${
                       isSelected
                         ? "border-blue-500 bg-blue-50/50 shadow-2xs"
@@ -362,17 +351,17 @@ export function CreateWaterSourceForm({
                   >
                     <input
                       type="radio"
-                      name="water_source_type"
+                      name="raw_water_source"
                       checked={isSelected}
-                      onChange={() => handleTypeChange(t.value)}
+                      onChange={() => handleRawWaterSourceChange(s.value)}
                       className="mt-0.5 text-blue-600 focus:ring-blue-500"
                     />
                     <div>
                       <span className="text-xs font-bold text-slate-900 block">
-                        {t.label}
+                        {s.label}
                       </span>
                       <span className="text-[11px] text-slate-500 mt-0.5 block">
-                        {t.description}
+                        {s.description}
                       </span>
                     </div>
                   </button>
@@ -380,66 +369,54 @@ export function CreateWaterSourceForm({
               })}
             </div>
           </div>
+
+          {/* Kapasitas Wadah Reservoir (Liter) */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-slate-700">
+              Kapasitas Wadah Reservoir (Liter) <span className="text-rose-500">*</span>
+            </label>
+            <input
+              type="number"
+              min="1"
+              step="any"
+              value={capacityLiter}
+              onChange={(e) => setCapacityLiter(e.target.value)}
+              placeholder="Contoh: 100000"
+              required
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
+            />
+            <span className="text-[11px] text-slate-400 block">
+              Total daya tampung fisik bak reservoir air bersih.
+            </span>
+          </div>
         </div>
 
-        {/* Bagian 3: Parameter & Data Pengukuran Saat Ini (Disesuaikan Jenis) */}
+        {/* Bagian 3: Parameter & Data Pengukuran Saat Ini */}
         <div className="space-y-4 border-b border-slate-100 pb-5">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
               <Sliders className="w-4 h-4 text-emerald-600" />
-              <span>Parameter &amp; Data Pengukuran Saat Ini</span>
+              <span>Parameter &amp; Data Pengukuran Awal</span>
             </h3>
             <span className="text-xs text-slate-400">
-              Parameter spesifik untuk {WATER_SOURCE_TYPES.find((t) => t.value === type)?.label}
+              Sensor JSN-SR04T / Manual Peilschaal
             </span>
           </div>
 
-          {/* Jika tipe tandon: tampilkan input kapasitas */}
-          {type === "tandon" && (
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700">
-                Kapasitas Maksimum Tandon (Liter)
-              </label>
-              <input
-                type="number"
-                min="1"
-                step="any"
-                value={capacityLiter}
-                onChange={(e) => setCapacityLiter(e.target.value)}
-                placeholder="Misal: 50000"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
-              />
-              <span className="text-[11px] text-slate-400 block">
-                Total kapasitas tampung tandon/tangki buatan.
-              </span>
-            </div>
-          )}
-
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {/* Pilihan Parameter */}
+            {/* Parameter Pengukuran Tunggal */}
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-slate-700">
                 Parameter Pengukuran Utama
               </label>
-              {allowedParameters.length > 1 ? (
-                <select
-                  value={selectedParam}
-                  onChange={(e) => handleParamChange(e.target.value as MeasurementParameter)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
-                >
-                  {allowedParameters.map((p) => (
-                    <option key={p} value={p}>
-                      {MEASUREMENT_PARAMETERS_INFO[p]?.label || p}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <div className="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-medium text-slate-800">
-                  {currentParamInfo?.label || selectedParam}
-                </div>
-              )}
+              <div className="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-semibold text-slate-800 flex items-center justify-between">
+                <span>{currentParamInfo?.label || "Ketinggian Muka Air (TMA)"}</span>
+                <span className="text-[11px] font-mono bg-blue-50 text-blue-700 px-2 py-0.5 rounded-md border border-blue-200">
+                  JSN-SR04T
+                </span>
+              </div>
               <span className="text-[11px] text-slate-500 block">
-                {currentParamInfo?.description}
+                {currentParamInfo?.description || "Ketinggian level muka air dari dasar bak penampungan"}
               </span>
             </div>
 
@@ -465,13 +442,16 @@ export function CreateWaterSourceForm({
                   {MEASUREMENT_UNITS_LABEL[selectedUnit] || selectedUnit}
                 </div>
               )}
+              <span className="text-[11px] text-slate-400 block">
+                Pilih satuan pengukuran (rekomendasi sensor ultrasonik: cm).
+              </span>
             </div>
           </div>
 
           {/* Nilai Data Saat Ini */}
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-slate-700">
-              Data Pengukuran Terkini Saat Ini (Opsional)
+              Tinggi Muka Air (TMA) Terkini Saat Ini (Opsional)
             </label>
             <div className="relative">
               <input
@@ -480,7 +460,7 @@ export function CreateWaterSourceForm({
                 step="any"
                 value={currentValue}
                 onChange={(e) => setCurrentValue(e.target.value)}
-                placeholder={`Masukkan angka hasil pengukuran (misal: 12.5)`}
+                placeholder="Masukkan tinggi muka air saat ini (contoh: 150)"
                 className="w-full pl-3.5 pr-20 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
               />
               <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">
@@ -488,7 +468,7 @@ export function CreateWaterSourceForm({
               </span>
             </div>
             <span className="text-[11px] text-slate-400 block">
-              Bila diisi, data ini langsung dicatat sebagai pembacaan awal sumber air.
+              Bila diisi, data ini langsung dicatat sebagai pembacaan awal ketinggian air reservoir.
             </span>
           </div>
 
