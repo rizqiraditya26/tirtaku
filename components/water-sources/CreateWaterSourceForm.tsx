@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, useEffect, useTransition } from "react";
-import Link from "next/link";
+import { useState, useEffect, useTransition, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import {
   Waves,
@@ -76,6 +75,22 @@ export function CreateWaterSourceForm({
   // Status submission
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  // Fungsi pengosongan data formulir setelah simpan atau batal
+  const resetForm = useCallback(() => {
+    setName("");
+    setRawWaterSource("air_permukaan");
+    setCapacityLiter("");
+    setAddress("");
+    setLatitude("");
+    setLongitude("");
+    setSelectedUnit("cm");
+    setCurrentValue("");
+    setShowThresholds(false);
+    setWarningThreshold("");
+    setCriticalThreshold("");
+    setError(null);
+  }, []);
 
   useEffect(() => {
     if (isSuperadmin) {
@@ -188,6 +203,7 @@ export function CreateWaterSourceForm({
           throw new Error(data.error || "Gagal menyimpan sumber air baru.");
         }
 
+        resetForm();
         router.push(`${basePath}/water-sources`);
         router.refresh();
       } catch (err: unknown) {
@@ -203,13 +219,17 @@ export function CreateWaterSourceForm({
     <div className="max-w-3xl mx-auto space-y-6">
       {/* Breadcrumb & Tombol Kembali */}
       <div className="flex items-center gap-2 text-sm text-slate-500">
-        <Link
-          href={`${basePath}/water-sources`}
-          className="inline-flex items-center gap-1.5 text-slate-600 hover:text-blue-600 font-medium transition"
+        <button
+          type="button"
+          onClick={() => {
+            resetForm();
+            router.push(`${basePath}/water-sources`);
+          }}
+          className="inline-flex items-center gap-1.5 text-slate-600 hover:text-blue-600 font-medium transition cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Kembali ke Daftar Sumber Air</span>
-        </Link>
+        </button>
       </div>
 
       {/* Header Formulir */}
@@ -578,16 +598,20 @@ export function CreateWaterSourceForm({
 
         {/* Tombol Aksi Formulir */}
         <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
-          <Link
-            href={`${basePath}/water-sources`}
-            className="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50 transition"
+          <button
+            type="button"
+            onClick={() => {
+              resetForm();
+              router.push(`${basePath}/water-sources`);
+            }}
+            className="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50 transition cursor-pointer"
           >
             Batal
-          </Link>
+          </button>
           <button
             type="submit"
             disabled={isPending}
-            className="px-6 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition disabled:opacity-50 flex items-center gap-2 shadow-xs"
+            className="px-6 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition disabled:opacity-50 flex items-center gap-2 shadow-xs cursor-pointer"
           >
             {isPending && <RefreshCw className="w-4 h-4 animate-spin" />}
             <span>Simpan Sumber Air</span>

@@ -531,27 +531,14 @@ export async function POST(request: NextRequest) {
         insertedReading?.availability_condition &&
         insertedReading.availability_condition !== "belum_diketahui"
       ) {
+        // Perbarui kondisi ketersediaan fisik berdasarkan pembacaan awal,
+        // namun status verifikasi administratif tetap 'menunggu_verifikasi' sampai diverifikasi resmi oleh petugas di lapangan.
         await supabaseAdmin
           .from("water_sources")
           .update({ status: insertedReading.availability_condition })
           .eq("id", newSource.id);
 
-        await supabaseAdmin
-          .from("water_sources")
-          .update({ verification_status: "terverifikasi" })
-          .eq("id", newSource.id);
-
         newSource.status = insertedReading.availability_condition as WaterSourceStatus;
-        newSource.verification_status = "terverifikasi";
-
-        await supabaseAdmin.from("water_source_status_history").insert({
-          water_source_id: newSource.id,
-          old_status: "menunggu_verifikasi",
-          new_status: "terverifikasi",
-          changed_by: auth.user.id,
-          change_note: "Terverifikasi otomatis bersama pengisian data pengukuran awal pendaftaran.",
-          changed_at: new Date().toISOString(),
-        });
       }
     }
 
