@@ -236,7 +236,17 @@ export default function LeafletMapInner({
           : "Wilayah Kota";
 
       let actionBtn = "";
+      let verificationBadgeHtml = "";
       if (point.type === "drought_prediction") {
+        const vStatus = point.meta?.verification_status || "menunggu_verifikasi";
+        if (vStatus === "terverifikasi") {
+          verificationBadgeHtml = `<span style="display:inline-flex; align-items:center; gap:3px; padding: 1.5px 6.5px; border-radius: 9999px; font-size: 9.5px; font-weight: 700; background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0;">✓ Terverifikasi</span>`;
+        } else if (vStatus === "ditolak") {
+          verificationBadgeHtml = `<span style="display:inline-flex; align-items:center; gap:3px; padding: 1.5px 6.5px; border-radius: 9999px; font-size: 9.5px; font-weight: 700; background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca;">✕ Ditolak</span>`;
+        } else {
+          verificationBadgeHtml = `<span style="display:inline-flex; align-items:center; gap:3px; padding: 1.5px 6.5px; border-radius: 9999px; font-size: 9.5px; font-weight: 700; background: #fffbeb; color: #b45309; border: 1px solid #fde68a;">⏳ Menunggu Verifikasi</span>`;
+        }
+
         actionBtn = `<div style="margin-top: 8px; padding-top: 6px; border-top: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between; gap: 6px;">
              <span style="font-size: 10px; color: #64748b; font-weight: 600;">Parameter Wilayah</span>
              <button id="btn-edit-${point.id}" type="button" style="display: inline-flex; align-items: center; gap: 4px; padding: 5px 12px; background: #0284c7; color: white; border-radius: 8px; font-size: 11px; font-weight: 700; border: none; cursor: pointer;">✏️ Edit Parameter</button>
@@ -253,6 +263,7 @@ export default function LeafletMapInner({
             <span style="font-size: 10px; font-weight: 700; color: #64748b; text-transform: uppercase;">${typeLabel}</span>
             <span style="display:inline-block; padding: 2px 7px; border-radius: 9999px; font-size: 10px; font-weight: 700; text-transform: uppercase; background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1;">${point.status}</span>
           </div>
+          ${verificationBadgeHtml ? `<div style="margin-bottom: 5px;">${verificationBadgeHtml}</div>` : ""}
           <h4 style="margin: 0 0 3px; font-size: 14px; font-weight: 800; color: #0f172a;">${point.title}</h4>
           <p style="margin: 0 0 6px; color: #475569; font-size: 11px;">${point.subtitle}</p>
           <div style="font-size: 11px; color: #64748b; display: flex; align-items: center; gap: 4px;">

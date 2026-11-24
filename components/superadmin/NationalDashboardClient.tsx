@@ -243,6 +243,7 @@ export function NationalDashboardClient({
       const criticalVillages = cityScopePoints.filter(
         (p) =>
           p.type === "drought_prediction" &&
+          p.meta.verification_status === "terverifikasi" &&
           (p.status === "darurat" || p.status === "tinggi" || Number(p.meta.probability_7d || 0) >= 60)
       ).length;
 
@@ -666,6 +667,23 @@ export function NationalDashboardClient({
                     >
                       Status: {selectedPoint.status}
                     </span>
+                    {selectedPoint.type === "drought_prediction" && (
+                      <span
+                        className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
+                          selectedPoint.meta?.verification_status === "terverifikasi"
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : selectedPoint.meta?.verification_status === "ditolak"
+                            ? "bg-rose-50 text-rose-700 border-rose-200"
+                            : "bg-amber-50 text-amber-700 border-amber-200"
+                        }`}
+                      >
+                        {selectedPoint.meta?.verification_status === "terverifikasi"
+                          ? "✓ Terverifikasi"
+                          : selectedPoint.meta?.verification_status === "ditolak"
+                          ? "✕ Ditolak"
+                          : "⏳ Menunggu Verifikasi"}
+                      </span>
+                    )}
                   </div>
 
                   <h4 className="text-sm sm:text-base font-bold text-slate-900 truncate">

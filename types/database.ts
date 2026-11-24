@@ -743,6 +743,45 @@ export type MapPointType = "city" | "water_source" | "drought_report" | "distrib
 
 export type DroughtRiskLevel = "rendah" | "sedang" | "tinggi" | "darurat";
 
+export type DroughtPredictionVerificationStatus =
+  | "menunggu_verifikasi"
+  | "terverifikasi"
+  | "ditolak";
+
+export const DROUGHT_PREDICTION_VERIFICATION_STATUSES: {
+  value: DroughtPredictionVerificationStatus;
+  label: string;
+  description: string;
+  badgeClass: string;
+  bgLightClass: string;
+  textClass: string;
+}[] = [
+  {
+    value: "menunggu_verifikasi",
+    label: "Menunggu Verifikasi",
+    description: "Laporan prediksi baru belum diverifikasi kelayakannya oleh admin/petugas.",
+    badgeClass: "bg-amber-50 text-amber-700 border-amber-200",
+    bgLightClass: "bg-amber-500",
+    textClass: "text-amber-700",
+  },
+  {
+    value: "terverifikasi",
+    label: "Terverifikasi",
+    description: "Parameter dan kondisi risiko wilayah telah diverifikasi dan masuk dalam perhitungan operasional.",
+    badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    bgLightClass: "bg-emerald-500",
+    textClass: "text-emerald-700",
+  },
+  {
+    value: "ditolak",
+    label: "Ditolak",
+    description: "Data laporan prediksi tidak valid atau ditolak oleh petugas.",
+    badgeClass: "bg-rose-50 text-rose-700 border-rose-200",
+    bgLightClass: "bg-rose-500",
+    textClass: "text-rose-700",
+  },
+];
+
 export interface DroughtPrediction {
   id: string;
   city_id: string;
@@ -764,6 +803,10 @@ export interface DroughtPrediction {
   factor_dependency_percent: number;
   factor_rainfall_anomaly_percent: number;
   risk_level: DroughtRiskLevel;
+  verification_status?: DroughtPredictionVerificationStatus;
+  verified_by?: string | null;
+  verified_at?: string | null;
+  verification_notes?: string | null;
   model_name: string;
   pr_auc: number;
   notes?: string | null;

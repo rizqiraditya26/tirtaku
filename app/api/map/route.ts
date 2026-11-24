@@ -273,6 +273,7 @@ export async function GET(request: NextRequest) {
             probability_14d: dp.probability_14d,
             probability_21d: dp.probability_21d,
             risk_level: dp.risk_level,
+            verification_status: dp.verification_status || "menunggu_verifikasi",
             water_source_dependency: dp.water_source_dependency,
             days_without_rain: dp.days_without_rain,
             citizen_reports_count: dp.citizen_reports_count,

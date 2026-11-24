@@ -99,6 +99,10 @@ export async function GET(request: NextRequest) {
     factor_reports_percent: Number(row.factor_reports_percent || 0),
     factor_dependency_percent: Number(row.factor_dependency_percent || 0),
     factor_rainfall_anomaly_percent: Number(row.factor_rainfall_anomaly_percent || 0),
+    verification_status: row.verification_status || "menunggu_verifikasi",
+    verified_by: row.verified_by || null,
+    verified_at: row.verified_at || null,
+    verification_notes: row.verification_notes || null,
     pr_auc: Number(row.pr_auc || 0.84),
   }));
 
@@ -331,6 +335,7 @@ export async function POST(request: NextRequest) {
         shallow_well_dependency_percent: nWell,
         notes: notes ? String(notes).trim() : null,
         created_by: auth.user.id,
+        verification_status: "menunggu_verifikasi",
       })
       .select()
       .single();

@@ -54,6 +54,12 @@ export function DroughtPredictionMapClient({
   // Filter Tingkat Risiko Prediksi Kekeringan
   const [riskFilter, setRiskFilter] = useState<RiskFilter>("all");
 
+  // Filter Status Verifikasi Laporan
+  const [verificationFilter, setVerificationFilter] = useState<
+    "all" | "terverifikasi" | "menunggu_verifikasi" | "ditolak"
+  >("all");
+  const [isVerifying, setIsVerifying] = useState(false);
+
   // Batas Peta & Zoom (Pembatasan Area Kerja / Indonesia)
   const [baseCenter, setBaseCenter] = useState<[number, number]>([-7.0051, 110.4381]);
   const [mapZoom, setMapZoom] = useState<number>(12);
@@ -210,21 +216,48 @@ export function DroughtPredictionMapClient({
     };
   }, [predictions, horizon]);
 
-  // Daftar wilayah yang telah difilter berdasarkan tingkat risiko
-  const filteredPredictions = useMemo(() => {
-    if (riskFilter === "all") return predictions;
-    return predictions.filter((p) => {
-      const prob =
-        horizon === "21d"
-          ? p.probability_21d
-          : horizon === "14d"
-          ? p.probability_14d
-          : p.probability_7d;
-      const level =
-        prob >= 85 ? "darurat" : prob >= 70 ? "tinggi" : prob >= 50 ? "sedang" : "rendah";
-      return level === riskFilter;
+  // Hitung jumlah wilayah per status verifikasi
+  const verificationCounts = useMemo(() => {
+    let terverifikasi = 0;
+    let menunggu = 0;
+    let ditolak = 0;
+    predictions.forEach((p) => {
+      const st = p.verification_status || "menunggu_verifikasi";
+      if (st === "terverifikasi") terverifikasi++;
+      else if (st === "ditolak") ditolak++;
+      else menunggu++;
     });
-  }, [predictions, horizon, riskFilter]);
+    return {
+      all: predictions.length,
+      terverifikasi,
+      menunggu,
+      ditolak,
+    };
+  }, [predictions]);
+
+  // Daftar wilayah yang telah difilter berdasarkan tingkat risiko dan status verifikasi
+  const filteredPredictions = useMemo(() => {
+    return predictions.filter((p) => {
+      if (riskFilter !== "all") {
+        const prob =
+          horizon === "21d"
+            ? p.probability_21d
+            : horizon === "14d"
+            ? p.probability_14d
+            : p.probability_7d;
+        const level =
+          prob >= 85 ? "darurat" : prob >= 70 ? "tinggi" : prob >= 50 ? "sedang" : "rendah";
+        if (level !== riskFilter) return false;
+      }
+
+      if (verificationFilter !== "all") {
+        const st = p.verification_status || "menunggu_verifikasi";
+        if (st !== verificationFilter) return false;
+      }
+
+      return true;
+    });
+  }, [predictions, horizon, riskFilter, verificationFilter]);
 
   // Kelurahan yang aktif dipilih (fallback ke kelurahan pertama dari daftar yang lolos filter)
   const selectedPrediction = useMemo(() => {
@@ -341,6 +374,7 @@ export function DroughtPredictionMapClient({
           probability: prob,
           horizon,
           risk_level: riskLevel,
+          verification_status: p.verification_status || "menunggu_verifikasi",
           days_without_rain: p.days_without_rain,
           citizen_reports_count: p.citizen_reports_count,
         },
@@ -479,6 +513,64 @@ export function DroughtPredictionMapClient({
       bg: "bg-emerald-100 text-emerald-800 border-emerald-200",
       label: `Peluang ${probability}%`,
     };
+  };
+
+  // Helper warna badge status verifikasi
+  const getVerificationBadge = (status?: string) => {
+    if (status === "terverifikasi") {
+      return {
+        bg: "bg-emerald-50 text-emerald-700 border-emerald-200",
+        dot: "bg-emerald-500",
+        label: "Terverifikasi",
+      };
+    }
+    if (status === "ditolak") {
+      return {
+        bg: "bg-rose-50 text-rose-700 border-rose-200",
+        dot: "bg-rose-500",
+        label: "Ditolak",
+      };
+    }
+    return {
+      bg: "bg-amber-50 text-amber-700 border-amber-200",
+      dot: "bg-amber-500",
+      label: "Menunggu Verifikasi",
+    };
+  };
+
+  // Handler toggle verifikasi laporan prediksi kekeringan (Superadmin, Admin, Officer)
+  const handleToggleVerification = async (
+    predictionId: string,
+    targetStatus: "terverifikasi" | "menunggu_verifikasi" | "ditolak",
+    note?: string
+  ) => {
+    try {
+      setIsVerifying(true);
+      const res = await fetch(`/api/drought-predictions/${predictionId}/verification`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: targetStatus, note }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Gagal memperbarui status verifikasi.");
+      }
+      setPredictions((prev) =>
+        prev.map((p) =>
+          p.id === predictionId
+            ? {
+                ...p,
+                verification_status: targetStatus,
+                verified_at: targetStatus === "menunggu_verifikasi" ? null : new Date().toISOString(),
+              }
+            : p
+        )
+      );
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Terjadi kesalahan saat memverifikasi.");
+    } finally {
+      setIsVerifying(false);
+    }
   };
 
   const horizonDaysLabel =
@@ -659,10 +751,76 @@ export function DroughtPredictionMapClient({
               Klik Wilayah untuk Melihat Penjelasan Faktor Risiko (SHAP)
             </h3>
             <span className="text-xs text-slate-400 font-medium">
-              {riskFilter === "all"
+              {riskFilter === "all" && verificationFilter === "all"
                 ? `${predictions.length} kelurahan terdaftar`
                 : `${filteredPredictions.length} dari ${predictions.length} kelurahan`}
             </span>
+          </div>
+
+          {/* Filter Status Verifikasi & Risiko pada List */}
+          <div className="flex items-center gap-1.5 flex-wrap pt-1 pb-2 border-b border-slate-100">
+            <span className="text-[11px] font-bold text-slate-400 mr-1">Status Verifikasi:</span>
+            <button
+              type="button"
+              onClick={() => setVerificationFilter("all")}
+              className={`px-2 py-0.5 rounded-lg text-[11px] font-bold transition ${
+                verificationFilter === "all"
+                  ? "bg-slate-900 text-white shadow-2xs"
+                  : "bg-slate-100 hover:bg-slate-200 text-slate-600"
+              }`}
+            >
+              Semua ({verificationCounts.all})
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setVerificationFilter(
+                  verificationFilter === "menunggu_verifikasi" ? "all" : "menunggu_verifikasi"
+                )
+              }
+              className={`px-2 py-0.5 rounded-lg text-[11px] font-bold transition flex items-center gap-1 border ${
+                verificationFilter === "menunggu_verifikasi"
+                  ? "bg-amber-500 text-white border-amber-500 shadow-2xs ring-2 ring-amber-400/20"
+                  : "bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200/80"
+              }`}
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+              <span>Menunggu ({verificationCounts.menunggu})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setVerificationFilter(
+                  verificationFilter === "terverifikasi" ? "all" : "terverifikasi"
+                )
+              }
+              className={`px-2 py-0.5 rounded-lg text-[11px] font-bold transition flex items-center gap-1 border ${
+                verificationFilter === "terverifikasi"
+                  ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs ring-2 ring-emerald-500/20"
+                  : "bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200/80"
+              }`}
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+              <span>Terverifikasi ({verificationCounts.terverifikasi})</span>
+            </button>
+            {verificationCounts.ditolak > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setVerificationFilter(
+                    verificationFilter === "ditolak" ? "all" : "ditolak"
+                  )
+                }
+                className={`px-2 py-0.5 rounded-lg text-[11px] font-bold transition flex items-center gap-1 border ${
+                  verificationFilter === "ditolak"
+                    ? "bg-rose-600 text-white border-rose-600 shadow-2xs ring-2 ring-rose-500/20"
+                    : "bg-rose-50 hover:bg-rose-100 text-rose-800 border-rose-200/80"
+                }`}
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-rose-400"></span>
+                <span>Ditolak ({verificationCounts.ditolak})</span>
+              </button>
+            )}
           </div>
 
           {loading && predictions.length === 0 ? (
@@ -719,11 +877,25 @@ export function DroughtPredictionMapClient({
                     }`}
                   >
                     <div className="flex items-center justify-between mb-2">
-                      <span
-                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${badge.bg}`}
-                      >
-                        {badge.label}
-                      </span>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${badge.bg}`}
+                        >
+                          {badge.label}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border inline-flex items-center gap-1 ${
+                            getVerificationBadge(p.verification_status).bg
+                          }`}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              getVerificationBadge(p.verification_status).dot
+                            }`}
+                          />
+                          {getVerificationBadge(p.verification_status).label}
+                        </span>
+                      </div>
                       <div className="flex items-center gap-1.5">
                         <span className="text-[11px] text-slate-400 font-medium">
                           {horizonDaysLabel}
@@ -913,6 +1085,99 @@ export function DroughtPredictionMapClient({
                   </div>
                 </div>
 
+                {/* Panel Status & Tindakan Verifikasi Petugas */}
+                <div className="p-3.5 rounded-xl border bg-slate-50/80 border-slate-200/90 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-slate-600 flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-slate-500" />
+                      Status Verifikasi:
+                    </span>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border inline-flex items-center gap-1.5 ${
+                        getVerificationBadge(selectedPrediction.verification_status).bg
+                      }`}
+                    >
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          getVerificationBadge(selectedPrediction.verification_status).dot
+                        }`}
+                      />
+                      {getVerificationBadge(selectedPrediction.verification_status).label}
+                    </span>
+                  </div>
+
+                  <p className="text-[11px] text-slate-500 leading-tight">
+                    {selectedPrediction.verification_status === "terverifikasi"
+                      ? "Wilayah ini telah diverifikasi dan masuk dalam perhitungan operasional serta rekomendasi pasokan air."
+                      : selectedPrediction.verification_status === "ditolak"
+                      ? "Laporan prediksi ditolak dan tidak diikutsertakan dalam kalkulasi kesiapsiagaan atau sasaran distribusi."
+                      : "Data prediksi baru. Data tetap tampil di peta, namun tidak masuk ke perhitungan desa kritis sampai diverifikasi."}
+                  </p>
+
+                  {/* Tombol Aksi Verifikasi (Wewenang Superadmin, Admin, Officer) */}
+                  <div className="flex items-center gap-2 pt-1">
+                    {selectedPrediction.verification_status === "terverifikasi" ? (
+                      <button
+                        type="button"
+                        disabled={isVerifying}
+                        onClick={() =>
+                          handleToggleVerification(selectedPrediction.id, "menunggu_verifikasi")
+                        }
+                        className="w-full py-1.5 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold transition disabled:opacity-50"
+                      >
+                        {isVerifying ? "Memproses..." : "Batalkan Verifikasi"}
+                      </button>
+                    ) : selectedPrediction.verification_status === "ditolak" ? (
+                      <div className="flex items-center gap-2 w-full">
+                        <button
+                          type="button"
+                          disabled={isVerifying}
+                          onClick={() =>
+                            handleToggleVerification(selectedPrediction.id, "terverifikasi")
+                          }
+                          className="flex-1 py-1.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition disabled:opacity-50"
+                        >
+                          {isVerifying ? "Memproses..." : "✓ Pulihkan & Verifikasi"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isVerifying}
+                          onClick={() =>
+                            handleToggleVerification(selectedPrediction.id, "menunggu_verifikasi")
+                          }
+                          className="py-1.5 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold transition disabled:opacity-50"
+                        >
+                          Reset
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 w-full">
+                        <button
+                          type="button"
+                          disabled={isVerifying}
+                          onClick={() =>
+                            handleToggleVerification(selectedPrediction.id, "terverifikasi")
+                          }
+                          className="flex-1 py-1.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition flex items-center justify-center gap-1.5 disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>{isVerifying ? "Memverifikasi..." : "Verifikasi Sekarang"}</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isVerifying}
+                          onClick={() =>
+                            handleToggleVerification(selectedPrediction.id, "ditolak")
+                          }
+                          className="py-1.5 px-3 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition disabled:opacity-50"
+                        >
+                          Tolak
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
                 <div className="pt-2">
                   <button
                     type="button"
@@ -1038,6 +1303,29 @@ export function DroughtPredictionMapClient({
                 {riskCounts.rendah}
               </span>
             </button>
+
+            <div className="h-4 w-px bg-slate-200 hidden sm:block mx-1" />
+            <select
+              value={verificationFilter}
+              onChange={(e) =>
+                setVerificationFilter(
+                  e.target.value as "all" | "terverifikasi" | "menunggu_verifikasi" | "ditolak"
+                )
+              }
+              className="text-[11px] font-bold px-2 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 shadow-2xs hover:border-slate-300"
+              title="Filter status verifikasi titik peta"
+            >
+              <option value="all">Semua Status Verifikasi ({verificationCounts.all})</option>
+              <option value="menunggu_verifikasi">
+                Menunggu Verifikasi ({verificationCounts.menunggu})
+              </option>
+              <option value="terverifikasi">
+                Terverifikasi ({verificationCounts.terverifikasi})
+              </option>
+              {verificationCounts.ditolak > 0 && (
+                <option value="ditolak">Ditolak ({verificationCounts.ditolak})</option>
+              )}
+            </select>
           </div>
         </div>
 

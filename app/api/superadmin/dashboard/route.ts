@@ -260,12 +260,13 @@ export async function GET() {
     citizen_reports_count?: number;
     latitude: number;
     longitude: number;
+    verification_status?: string;
   }> = [];
 
   try {
     const { data: dpData } = await supabaseAdmin
       .from("drought_predictions")
-      .select("id, city_id, village_name, district_name, risk_level, probability_7d, probability_14d, probability_21d, days_without_rain, water_source_dependency, citizen_reports_count, latitude, longitude")
+      .select("id, city_id, village_name, district_name, risk_level, probability_7d, probability_14d, probability_21d, days_without_rain, water_source_dependency, citizen_reports_count, latitude, longitude, verification_status")
       .is("deleted_at", null);
     if (dpData) {
       droughtPredictionsList = dpData.filter((dp) => nonDeletedCityIds.has(dp.city_id));
@@ -274,11 +275,13 @@ export async function GET() {
     // Tabel belum dimigrasi atau error, gunakan default kosong
   }
 
+  // Hanya prediksi yang sudah terverifikasi yang masuk ke perhitungan desa kritis nasional
   const criticalPredictions = droughtPredictionsList.filter(
     (p) =>
-      p.risk_level === "darurat" ||
-      p.risk_level === "tinggi" ||
-      Number(p.probability_7d || 0) >= 60
+      p.verification_status === "terverifikasi" &&
+      (p.risk_level === "darurat" ||
+        p.risk_level === "tinggi" ||
+        Number(p.probability_7d || 0) >= 60)
   );
   const criticalVillagesCount = criticalPredictions.length;
 

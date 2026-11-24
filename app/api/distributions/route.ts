@@ -279,14 +279,19 @@ export async function GET(request: NextRequest) {
         is_busy: busyFleetIds.has(f.id) || f.status !== "tersedia",
       }));
 
-      // Prediksi Kekeringan untuk dropdown target tujuan (tertinggi di urutan pertama, abaikan yang terhapus)
+      // Prediksi Kekeringan untuk dropdown target tujuan (hanya yang sudah terverifikasi, tertinggi di urutan pertama, abaikan yang terhapus)
       let predQuery = supabaseAdmin
         .from("drought_predictions")
-        .select("id, village_name, district_name, latitude, longitude, probability_7d, risk_level, city_id")
+        .select("id, village_name, district_name, latitude, longitude, probability_7d, risk_level, city_id, verification_status")
         .is("deleted_at", null)
         .order("probability_7d", { ascending: false });
       if (targetCityId) predQuery = predQuery.eq("city_id", targetCityId);
-      const { data: allPreds } = await predQuery;
+      const { data: rawAllPreds } = await predQuery;
+
+      // Hanya prediksi yang berstatus 'terverifikasi' yang boleh dijadikan sasaran distribusi
+      const allPreds = (rawAllPreds || []).filter(
+        (p) => p.verification_status === "terverifikasi"
+      );
 
       // Deduplikasi data wilayah desa/kelurahan (case-insensitive)
       const seenLocs = new Set<string>();

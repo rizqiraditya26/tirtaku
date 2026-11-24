@@ -101,7 +101,7 @@ export async function GET(request: NextRequest) {
       // 7. Prediksi Risiko Kekeringan Desa / Kelurahan
       supabaseAdmin
         .from("drought_predictions")
-        .select("id, village_name, district_name, risk_level, probability_7d, days_without_rain")
+        .select("id, village_name, district_name, risk_level, probability_7d, days_without_rain, verification_status")
         .eq("city_id", targetCityId)
         .is("deleted_at", null),
     ]);
@@ -114,11 +114,13 @@ export async function GET(request: NextRequest) {
     const drivers = driversRes.data || [];
     const rawPredictions = predictionsRes?.data || [];
 
+    // Hanya prediksi yang sudah terverifikasi yang masuk ke perhitungan desa kritis
     const criticalPredictions = rawPredictions.filter(
       (p) =>
-        p.risk_level === "darurat" ||
-        p.risk_level === "tinggi" ||
-        Number(p.probability_7d || 0) >= 60
+        p.verification_status === "terverifikasi" &&
+        (p.risk_level === "darurat" ||
+          p.risk_level === "tinggi" ||
+          Number(p.probability_7d || 0) >= 60)
     );
     const criticalVillagesCount = criticalPredictions.length;
 

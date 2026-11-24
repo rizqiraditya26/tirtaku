@@ -62,6 +62,16 @@ export async function PUT(request: NextRequest, context: RouteContext) {
     if (body.district_name !== undefined) updateData.district_name = body.district_name ? String(body.district_name).trim() : null;
     if (body.water_source_dependency !== undefined) updateData.water_source_dependency = String(body.water_source_dependency).trim();
     if (body.notes !== undefined) updateData.notes = body.notes ? String(body.notes).trim() : null;
+    if (body.verification_status !== undefined) {
+      if (["menunggu_verifikasi", "terverifikasi", "ditolak"].includes(body.verification_status)) {
+        updateData.verification_status = body.verification_status;
+        updateData.verified_by = body.verification_status === "menunggu_verifikasi" ? null : auth.user.id;
+        updateData.verified_at = body.verification_status === "menunggu_verifikasi" ? null : new Date().toISOString();
+      }
+    }
+    if (body.verification_notes !== undefined) {
+      updateData.verification_notes = body.verification_notes ? String(body.verification_notes).trim() : null;
+    }
 
     if (body.latitude !== undefined) {
       const lat =
