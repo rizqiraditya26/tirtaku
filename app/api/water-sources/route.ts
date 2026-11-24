@@ -125,15 +125,20 @@ export async function GET(request: NextRequest) {
   const { data: citiesData } = await supabaseAdmin
     .from("cities")
     .select("id, name, province, is_active, deleted_at")
+    .is("deleted_at", null)
     .order("name", { ascending: true });
 
   const cityMap = new Map<string, string>();
   const activeCities: City[] = [];
+  const nonDeletedCityIds = new Set<string>();
 
   (citiesData || []).forEach((c) => {
-    cityMap.set(c.id, c.name);
-    if (c.is_active && c.deleted_at === null) {
-      activeCities.push(c as City);
+    if (!c.deleted_at) {
+      cityMap.set(c.id, c.name);
+      nonDeletedCityIds.add(c.id);
+      if (c.is_active) {
+        activeCities.push(c as City);
+      }
     }
   });
 
@@ -169,8 +174,10 @@ export async function GET(request: NextRequest) {
     });
   });
 
-  // 5. Petakan data dan terapkan filter pencarian teks jika ada
-  let waterSources: WaterSource[] = (rawSources || []).map((ws) => {
+  // 5. Petakan data dan terapkan filter pencarian teks jika ada (hanya kota non-terhapus)
+  let waterSources: WaterSource[] = (rawSources || [])
+    .filter((ws) => nonDeletedCityIds.has(ws.city_id))
+    .map((ws) => {
     const sum = summaryMap.get(ws.id);
     const effectiveStatus = (
       sum?.overall_condition && sum.overall_condition !== "belum_diketahui"
@@ -215,15 +222,16 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  // 6. Hitung metrik ringkasan (KPI summary) berdasarkan filter kota saat ini
+  // 6. Hitung metrik ringkasan (KPI summary) berdasarkan filter kota saat ini (hanya kota non-terhapus)
   let statsQuery = supabaseAdmin
     .from("water_sources")
-    .select("status, verification_status, deleted_at");
+    .select("status, verification_status, deleted_at, city_id");
   if (targetCityId) {
     statsQuery = statsQuery.eq("city_id", targetCityId);
   }
 
-  const { data: allStatuses } = await statsQuery;
+  const { data: rawAllStatuses } = await statsQuery;
+  const allStatuses = (rawAllStatuses || []).filter((s) => nonDeletedCityIds.has(s.city_id));
   const activeOnly = (allStatuses || []).filter((s) => s.deleted_at === null);
   const deletedOnly = (allStatuses || []).filter((s) => s.deleted_at !== null);
 

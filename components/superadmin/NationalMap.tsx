@@ -368,11 +368,13 @@ export function NationalMap({
             className="text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 cursor-pointer"
           >
             <option value="all">🇮🇩 Seluruh Indonesia (Nasional)</option>
-            {cities.map((city) => (
-              <option key={city.id} value={city.id}>
-                📍 {city.name} {city.province ? `(${city.province})` : ""}
-              </option>
-            ))}
+            {cities
+              .filter((city) => !city.deleted_at)
+              .map((city) => (
+                <option key={city.id} value={city.id}>
+                  📍 {city.name} {city.province ? `(${city.province})` : ""}
+                </option>
+              ))}
           </select>
 
           <button

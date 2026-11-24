@@ -561,11 +561,13 @@ export function SuperadminUsersManagement() {
             className="h-10 px-3 text-xs font-medium bg-white border border-slate-200 rounded-xl text-gray-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
           >
             <option value="all">Semua Kota</option>
-            {cities.map((city) => (
-              <option key={city.id} value={city.id}>
-                {city.name} {!city.is_active || city.deleted_at ? "(Nonaktif)" : ""}
-              </option>
-            ))}
+            {cities
+              .filter((city) => !city.deleted_at)
+              .map((city) => (
+                <option key={city.id} value={city.id}>
+                  {city.name} {!city.is_active ? "(Nonaktif)" : ""}
+                </option>
+              ))}
           </select>
 
           {/* Filter Role */}

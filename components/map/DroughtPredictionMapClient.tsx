@@ -562,7 +562,7 @@ export function DroughtPredictionMapClient({
                 className="text-xs font-semibold px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 shadow-2xs hover:border-slate-300"
               >
                 <option value="all">Semua Kota (Nasional)</option>
-                {cities.map((c) => (
+                {cities.filter((c) => !c.deleted_at).map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
                   </option>
@@ -1126,7 +1126,7 @@ export function DroughtPredictionMapClient({
                     className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white text-slate-800"
                   >
                     <option value="">-- Pilih Kota --</option>
-                    {cities.map((c) => (
+                    {cities.filter((c) => !c.deleted_at).map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
                       </option>

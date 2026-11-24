@@ -91,6 +91,7 @@ export async function GET() {
   const { data: qData, error: qError } = await supabaseAdmin
     .from("cities")
     .select("id, name, province, is_active, deleted_at, latitude, longitude")
+    .is("deleted_at", null)
     .order("is_active", { ascending: false })
     .order("name", { ascending: true });
 
@@ -105,12 +106,15 @@ export async function GET() {
     rawCitiesData = qData ?? [];
   }
 
-  const cities: City[] = rawCitiesData.map((c) => ({
+  // Filter keras: pastikan tidak ada kota terhapus di objek data manapun
+  const validCitiesRaw = rawCitiesData.filter((c) => !c.deleted_at);
+
+  const cities: City[] = validCitiesRaw.map((c) => ({
     id: c.id,
     name: c.name,
     province: c.province,
     is_active: c.is_active,
-    deleted_at: c.deleted_at ?? null,
+    deleted_at: null,
     latitude: c.latitude ? Number(c.latitude) : -6.9932,
     longitude: c.longitude ? Number(c.longitude) : 110.4203,
   }));
@@ -120,6 +124,10 @@ export async function GET() {
     cityMap.set(c.id, c.name);
   }
 
+  // Set ID kota non-terhapus untuk penyaringan seluruh data operasional
+  const nonDeletedCityIds = new Set(cities.map((c) => c.id));
+  const activeCityIds = new Set(cities.filter((c) => c.is_active).map((c) => c.id));
+
   // 2. Ambil metrik pengguna (Superadmin dikecualikan dari perhitungan)
   // Pengguna hanya dihitung aktif jika profilnya aktif DAN kotanya aktif serta belum terhapus
   const { data: profilesData } = await supabaseAdmin
@@ -127,10 +135,9 @@ export async function GET() {
     .select("role, is_active, city_id")
     .neq("role", "superadmin");
 
-  const activeCityIds = new Set(
-    cities.filter((c) => c.is_active && !c.deleted_at).map((c) => c.id)
+  const profiles = (profilesData ?? []).filter(
+    (p) => !p.city_id || nonDeletedCityIds.has(p.city_id)
   );
-  const profiles = profilesData ?? [];
   const activeAdmins = profiles.filter(
     (p) => p.role === "admin" && p.is_active && p.city_id && activeCityIds.has(p.city_id)
   ).length;
@@ -141,7 +148,7 @@ export async function GET() {
     (p) => p.role === "driver" && p.is_active && p.city_id && activeCityIds.has(p.city_id)
   ).length;
 
-  // 3. Ambil data Sumber Air (jika tabel ada)
+  // 3. Ambil data Sumber Air (hanya dari kota yang tidak terhapus)
   let waterSourcesList: Array<{
     id: string;
     city_id: string;
@@ -159,13 +166,16 @@ export async function GET() {
   try {
     const { data: wsData } = await supabaseAdmin
       .from("water_sources")
-      .select("*");
-    if (wsData) waterSourcesList = wsData;
+      .select("*")
+      .is("deleted_at", null);
+    if (wsData) {
+      waterSourcesList = wsData.filter((ws) => nonDeletedCityIds.has(ws.city_id));
+    }
   } catch {
     // Tabel belum dimigrasi, gunakan array kosong
   }
 
-  // 4. Ambil data Laporan Kekeringan (jika tabel ada)
+  // 4. Ambil data Laporan Kekeringan (hanya dari kota yang tidak terhapus)
   let droughtReportsList: Array<{
     id: string;
     city_id: string;
@@ -183,12 +193,14 @@ export async function GET() {
     const { data: drData } = await supabaseAdmin
       .from("drought_reports")
       .select("*");
-    if (drData) droughtReportsList = drData;
+    if (drData) {
+      droughtReportsList = drData.filter((dr) => nonDeletedCityIds.has(dr.city_id));
+    }
   } catch {
     // Tabel belum dimigrasi, gunakan array kosong
   }
 
-  // 5. Ambil data Armada (jika tabel ada)
+  // 5. Ambil data Armada (hanya dari kota yang tidak terhapus)
   let fleetsList: Array<{
     id: string;
     city_id: string;
@@ -198,13 +210,18 @@ export async function GET() {
   }> = [];
 
   try {
-    const { data: flData } = await supabaseAdmin.from("fleets").select("*");
-    if (flData) fleetsList = flData;
+    const { data: flData } = await supabaseAdmin
+      .from("fleets")
+      .select("*")
+      .is("deleted_at", null);
+    if (flData) {
+      fleetsList = flData.filter((fl) => nonDeletedCityIds.has(fl.city_id));
+    }
   } catch {
     // Tabel belum dimigrasi, gunakan array kosong
   }
 
-  // 6. Ambil data Distribusi Air (jika tabel ada)
+  // 6. Ambil data Distribusi Air (hanya dari kota yang tidak terhapus)
   let distributionsList: Array<{
     id: string;
     city_id: string;
@@ -221,10 +238,49 @@ export async function GET() {
     const { data: distData } = await supabaseAdmin
       .from("distributions")
       .select("*");
-    if (distData) distributionsList = distData;
+    if (distData) {
+      distributionsList = distData.filter((dist) => nonDeletedCityIds.has(dist.city_id));
+    }
   } catch {
     // Tabel belum dimigrasi, gunakan array kosong
   }
+
+  // 6b. Ambil data Prediksi Kekeringan (hanya dari kota yang tidak terhapus)
+  let droughtPredictionsList: Array<{
+    id: string;
+    city_id: string;
+    village_name: string;
+    district_name: string;
+    risk_level: string;
+    probability_7d: number;
+    probability_14d?: number;
+    probability_21d?: number;
+    days_without_rain: number;
+    water_source_dependency: string | null;
+    citizen_reports_count?: number;
+    latitude: number;
+    longitude: number;
+  }> = [];
+
+  try {
+    const { data: dpData } = await supabaseAdmin
+      .from("drought_predictions")
+      .select("id, city_id, village_name, district_name, risk_level, probability_7d, probability_14d, probability_21d, days_without_rain, water_source_dependency, citizen_reports_count, latitude, longitude")
+      .is("deleted_at", null);
+    if (dpData) {
+      droughtPredictionsList = dpData.filter((dp) => nonDeletedCityIds.has(dp.city_id));
+    }
+  } catch {
+    // Tabel belum dimigrasi atau error, gunakan default kosong
+  }
+
+  const criticalPredictions = droughtPredictionsList.filter(
+    (p) =>
+      p.risk_level === "darurat" ||
+      p.risk_level === "tinggi" ||
+      Number(p.probability_7d || 0) >= 60
+  );
+  const criticalVillagesCount = criticalPredictions.length;
 
   // 7. Hitung Volume Distribusi (tidak termasuk distribusi dibatalkan)
   const totalPlannedVolume = distributionsList
@@ -304,6 +360,7 @@ export async function GET() {
         longitude: Number(ws.longitude),
         status: ws.status,
         cityName: cityMap.get(ws.city_id) || "Kota Semarang",
+        cityId: ws.city_id,
         detailUrl: `/superadmin/water-sources/${ws.id}`,
         meta: {
           type: sourceRaw,
@@ -327,6 +384,7 @@ export async function GET() {
         longitude: Number(dr.longitude),
         status: dr.status,
         cityName: cityMap.get(dr.city_id) || "Kota Semarang",
+        cityId: dr.city_id,
         detailUrl: `/superadmin/reports/${dr.id}`,
         meta: {
           severity: dr.severity,
@@ -359,6 +417,7 @@ export async function GET() {
       longitude: baseCoords[1],
       status: f.status,
       cityName: fCityName,
+      cityId: f.city_id,
       detailUrl: `/superadmin/fleets`,
       meta: {
         plate_number: f.plate_number,
@@ -370,12 +429,42 @@ export async function GET() {
     });
   });
 
+  // Titik Prediksi Risiko Kekeringan Wilayah (Desa / Kelurahan)
+  droughtPredictionsList.forEach((dp) => {
+    if (isValidCoord(dp.latitude, dp.longitude)) {
+      mapPoints.push({
+        id: `drought-pred-${dp.id}`,
+        type: "drought_prediction",
+        title: dp.village_name,
+        subtitle: `Peluang: ${dp.probability_7d}% (7 Hari) • ${dp.water_source_dependency || "Prediksi Risiko Kekeringan"}`,
+        latitude: Number(dp.latitude),
+        longitude: Number(dp.longitude),
+        status: dp.risk_level,
+        cityName: cityMap.get(dp.city_id) || "Kota Semarang",
+        cityId: dp.city_id,
+        detailUrl: `/superadmin/drought-predictions`,
+        meta: {
+          village_name: dp.village_name,
+          district_name: dp.district_name,
+          risk_level: dp.risk_level,
+          probability_7d: dp.probability_7d,
+          probability_14d: dp.probability_14d,
+          probability_21d: dp.probability_21d,
+          days_without_rain: dp.days_without_rain,
+          water_source_dependency: dp.water_source_dependency,
+          citizen_reports_count: dp.citizen_reports_count,
+        },
+      });
+    }
+  });
+
   // 10. Hitung rekapitulasi statistik (hanya menghitung kota aktif belum terhapus)
   const nonDeletedCities = cities.filter((c) => !c.deleted_at);
   const activeCitiesCount = nonDeletedCities.filter((c) => c.is_active).length;
 
   const stats: NationalDashboardStats = {
     totalCities: activeCitiesCount,
+    criticalVillagesCount,
     activeAdmins,
     activeOfficers,
     activeDrivers,

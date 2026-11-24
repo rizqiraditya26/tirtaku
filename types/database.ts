@@ -686,6 +686,7 @@ export interface WaterDistribution {
 
 export interface NationalDashboardStats {
   totalCities: number;
+  criticalVillagesCount?: number;
   activeAdmins: number;
   activeOfficers: number;
   activeDrivers: number;
@@ -781,6 +782,7 @@ export interface MapPoint {
   longitude: number;
   status: string;
   cityName: string;
+  cityId?: string;
   detailUrl?: string;
   meta: Record<string, string | number | null | undefined>;
 }

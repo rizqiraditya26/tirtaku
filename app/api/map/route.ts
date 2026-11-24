@@ -106,12 +106,14 @@ export async function GET(request: NextRequest) {
 
     const targetCityId = auth.isSuperadmin ? requestedCityId : auth.cityId;
 
-    // Ambil daftar kota untuk penamaan dan koordinat pusat
+    // Ambil daftar kota untuk penamaan dan koordinat pusat (hanya kota yang tidak terhapus)
     const { data: citiesData } = await supabaseAdmin
       .from("cities")
-      .select("id, name, province, latitude, longitude, is_active, deleted_at");
+      .select("id, name, province, latitude, longitude, is_active, deleted_at")
+      .is("deleted_at", null);
 
-    const cities = citiesData || [];
+    const cities = (citiesData || []).filter((c) => !c.deleted_at);
+    const nonDeletedCityIds = new Set(cities.map((c) => c.id));
     const cityMap = new Map(cities.map((c) => [c.id, c.name]));
 
     // Query Sumber Air
@@ -153,8 +155,8 @@ export async function GET(request: NextRequest) {
 
     const basePath = auth.isSuperadmin ? "/superadmin" : auth.role === "officer" ? "/officer" : "/admin";
 
-    // 1. Tambahkan Sumber Air yang memiliki koordinat valid
-    (wsRes.data || []).forEach((ws) => {
+    // 1. Tambahkan Sumber Air yang memiliki koordinat valid (hanya dari kota non-terhapus)
+    (wsRes.data || []).filter((ws) => nonDeletedCityIds.has(ws.city_id)).forEach((ws) => {
       if (isValidCoord(ws.latitude, ws.longitude)) {
         const wsRow = ws as Record<string, unknown>;
         const sourceRaw = String(wsRow.raw_water_source || wsRow.type || "air_permukaan");
@@ -183,8 +185,8 @@ export async function GET(request: NextRequest) {
       }
     });
 
-    // 2. Tambahkan Laporan Kekeringan yang memiliki koordinat valid
-    (drRes.data || []).forEach((dr) => {
+    // 2. Tambahkan Laporan Kekeringan yang memiliki koordinat valid (hanya dari kota non-terhapus)
+    (drRes.data || []).filter((dr) => nonDeletedCityIds.has(dr.city_id)).forEach((dr) => {
       if (isValidCoord(dr.latitude, dr.longitude)) {
         points.push({
           id: dr.id,
@@ -206,8 +208,8 @@ export async function GET(request: NextRequest) {
       }
     });
 
-    // 3. Tambahkan Lokasi Pangkalan Armada (Fleets Base)
-    (fleetsRes.data || []).forEach((f, idx) => {
+    // 3. Tambahkan Lokasi Pangkalan Armada (Fleets Base) (hanya dari kota non-terhapus)
+    (fleetsRes.data || []).filter((f) => nonDeletedCityIds.has(f.city_id)).forEach((f, idx) => {
       const fCityId = f.city_id;
       const fCity = cities.find((c) => c.id === fCityId);
       const fCityName = cityMap.get(fCityId) || "Kota Semarang";
@@ -238,9 +240,9 @@ export async function GET(request: NextRequest) {
       });
     });
 
-    // 4. Tambahkan Prediksi Risiko Kekeringan Wilayah (Desa / Kelurahan)
+    // 4. Tambahkan Prediksi Risiko Kekeringan Wilayah (Desa / Kelurahan) (hanya dari kota non-terhapus)
     const droughtPredictionsList: Record<string, unknown>[] = [];
-    (dpRes.data || []).forEach((dp) => {
+    (dpRes.data || []).filter((dp) => nonDeletedCityIds.has(dp.city_id)).forEach((dp) => {
       droughtPredictionsList.push({
         ...dp,
         city_name: cityMap.get(dp.city_id) || "Kota Operasional",

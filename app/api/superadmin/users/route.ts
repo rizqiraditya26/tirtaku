@@ -30,18 +30,20 @@ export async function GET() {
 
   const supabaseAdmin = createAdminClient();
 
-  // 1. Ambil seluruh data kota untuk pemetaan nama kota (aktif di atas)
+  // 1. Ambil seluruh data kota non-terhapus untuk pemetaan nama kota dan filter
   const { data: citiesData } = await supabaseAdmin
     .from("cities")
     .select("id, name, province, is_active, deleted_at")
+    .is("deleted_at", null)
     .order("is_active", { ascending: false })
     .order("name", { ascending: true });
 
-  const cities: City[] = citiesData ?? [];
+  const cities: City[] = (citiesData ?? []).filter((c) => !c.deleted_at);
   const cityMap = new Map<string, string>();
   for (const c of cities) {
     cityMap.set(c.id, c.name);
   }
+  const nonDeletedCityIds = new Set(cities.map((c) => c.id));
 
   // 2. Query seluruh akun operasional (admin, officer, driver)
   // - WAJIB kecualikan superadmin (.neq("role", "superadmin"))
@@ -58,8 +60,10 @@ export async function GET() {
     );
   }
 
-  // Filter pengaman ganda di layer aplikasi: pastikan tidak ada role superadmin
-  const profiles = (rawProfiles ?? []).filter((p) => p.role !== "superadmin");
+  // Filter pengaman ganda: pastikan tidak ada role superadmin DAN tidak berasal dari kota terhapus
+  const profiles = (rawProfiles ?? []).filter(
+    (p) => p.role !== "superadmin" && (!p.city_id || nonDeletedCityIds.has(p.city_id))
+  );
 
   // 3. Ambil email dan waktu login terakhir dari Supabase Auth Admin
   const { data: authUsersData } = await supabaseAdmin.auth.admin.listUsers({

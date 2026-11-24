@@ -61,15 +61,20 @@ export async function GET(request: NextRequest) {
   const { data: citiesData } = await supabaseAdmin
     .from("cities")
     .select("id, name, province, is_active, deleted_at")
+    .is("deleted_at", null)
     .order("name", { ascending: true });
 
   const cityMap = new Map<string, string>();
   const activeCities: City[] = [];
+  const nonDeletedCityIds = new Set<string>();
 
   (citiesData || []).forEach((c) => {
-    cityMap.set(c.id, c.name);
-    if (c.is_active && c.deleted_at === null) {
-      activeCities.push(c as City);
+    if (!c.deleted_at) {
+      cityMap.set(c.id, c.name);
+      nonDeletedCityIds.add(c.id);
+      if (c.is_active) {
+        activeCities.push(c as City);
+      }
     }
   });
 
@@ -182,7 +187,9 @@ export async function GET(request: NextRequest) {
   });
 
   // 5. Mapping data Armada
-  let fleets: FleetVehicle[] = (rawFleets || []).map((f) => ({
+  let fleets: FleetVehicle[] = (rawFleets || [])
+    .filter((f) => nonDeletedCityIds.has(f.city_id))
+    .map((f) => ({
     id: f.id,
     city_id: f.city_id,
     city_name: cityMap.get(f.city_id) || "Kota Tidak Diketahui",
@@ -223,16 +230,17 @@ export async function GET(request: NextRequest) {
     active_task: driverActiveTaskMap.get(d.id) || null,
   }));
 
-  // 7. Hitung metrik ringkasan (KPI summary - hanya armada aktif non-terhapus)
+  // 7. Hitung metrik ringkasan (KPI summary - hanya armada aktif non-terhapus dari kota non-terhapus)
   let statsQuery = supabaseAdmin
     .from("fleets")
-    .select("status")
+    .select("status, city_id")
     .is("deleted_at", null);
 
   if (targetCityId) {
     statsQuery = statsQuery.eq("city_id", targetCityId);
   }
-  const { data: statsData } = await statsQuery;
+  const { data: rawStatsData } = await statsQuery;
+  const statsData = (rawStatsData || []).filter((f) => nonDeletedCityIds.has(f.city_id));
 
   // Hitung jumlah armada terhapus (untuk superadmin)
   let deletedCount = 0;

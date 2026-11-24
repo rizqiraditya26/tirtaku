@@ -87,20 +87,27 @@ export async function GET(request: NextRequest) {
   const { data: citiesData } = await supabaseAdmin
     .from("cities")
     .select("id, name, province, is_active, deleted_at")
+    .is("deleted_at", null)
     .order("name", { ascending: true });
 
   const cityMap = new Map<string, string>();
   const activeCities: City[] = [];
+  const nonDeletedCityIds = new Set<string>();
 
   (citiesData || []).forEach((c) => {
-    cityMap.set(c.id, c.name);
-    if (c.is_active && c.deleted_at === null) {
-      activeCities.push(c as City);
+    if (!c.deleted_at) {
+      cityMap.set(c.id, c.name);
+      nonDeletedCityIds.add(c.id);
+      if (c.is_active) {
+        activeCities.push(c as City);
+      }
     }
   });
 
-  // 3. Mapping laporan
-  let reports: DroughtReport[] = (rawReports || []).map((r) => ({
+  // 3. Mapping laporan (hanya dari kota non-terhapus)
+  let reports: DroughtReport[] = (rawReports || [])
+    .filter((r) => nonDeletedCityIds.has(r.city_id))
+    .map((r) => ({
     id: r.id,
     city_id: r.city_id,
     city_name: cityMap.get(r.city_id) || "Kota Tidak Diketahui",
@@ -129,12 +136,13 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  // 5. Hitung metrik ringkasan (KPI summary)
-  let statsQuery = supabaseAdmin.from("drought_reports").select("status, water_discharge_condition");
+  // 5. Hitung metrik ringkasan (KPI summary - hanya dari kota non-terhapus)
+  let statsQuery = supabaseAdmin.from("drought_reports").select("status, water_discharge_condition, city_id");
   if (targetCityId) {
     statsQuery = statsQuery.eq("city_id", targetCityId);
   }
-  const { data: statsData } = await statsQuery;
+  const { data: rawStatsData } = await statsQuery;
+  const statsData = (rawStatsData || []).filter((r) => nonDeletedCityIds.has(r.city_id));
 
   const summary = {
     total: statsData?.length || 0,

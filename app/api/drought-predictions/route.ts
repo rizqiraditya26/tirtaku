@@ -31,18 +31,24 @@ export async function GET(request: NextRequest) {
     targetCityId = cityFilter;
   }
 
-  // 1. Ambil data kota untuk mapping nama kota
+  // 1. Ambil data kota untuk mapping nama kota (hanya kota yang tidak terhapus)
   const { data: citiesData } = await supabaseAdmin
     .from("cities")
     .select("id, name, province, is_active, deleted_at, latitude, longitude")
+    .is("deleted_at", null)
     .order("name", { ascending: true });
 
   const cityMap = new Map<string, string>();
   const activeCities: City[] = [];
+  const nonDeletedCityIds = new Set<string>();
+
   (citiesData || []).forEach((c) => {
-    cityMap.set(c.id, c.name);
-    if (c.is_active && c.deleted_at === null) {
-      activeCities.push(c as City);
+    if (!c.deleted_at) {
+      cityMap.set(c.id, c.name);
+      nonDeletedCityIds.add(c.id);
+      if (c.is_active) {
+        activeCities.push(c as City);
+      }
     }
   });
 
@@ -75,7 +81,9 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const predictions: DroughtPrediction[] = (rawPredictions || []).map((row) => ({
+  const predictions: DroughtPrediction[] = (rawPredictions || [])
+    .filter((row) => nonDeletedCityIds.has(row.city_id))
+    .map((row) => ({
     ...row,
     city_name: cityMap.get(row.city_id) || "Kota Operasional",
     latitude: Number(row.latitude),

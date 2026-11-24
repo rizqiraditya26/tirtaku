@@ -90,15 +90,15 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const rawDistributions = distributionsData || [];
+    const allRawDistributions = distributionsData || [];
 
     // Kumpulkan ID relasi untuk join manual yang konsisten & efisien
-    const cityIds = Array.from(new Set(rawDistributions.map((d) => d.city_id).filter(Boolean)));
-    const driverIds = Array.from(new Set(rawDistributions.map((d) => d.driver_id).filter(Boolean)));
-    const fleetIds = Array.from(new Set(rawDistributions.map((d) => d.fleet_id).filter(Boolean)));
-    const waterSourceIds = Array.from(new Set(rawDistributions.map((d) => d.water_source_id).filter(Boolean)));
-    const reportIds = Array.from(new Set(rawDistributions.map((d) => d.report_id).filter(Boolean)));
-    const creatorIds = Array.from(new Set(rawDistributions.map((d) => d.created_by).filter(Boolean)));
+    const cityIds = Array.from(new Set(allRawDistributions.map((d) => d.city_id).filter(Boolean)));
+    const driverIds = Array.from(new Set(allRawDistributions.map((d) => d.driver_id).filter(Boolean)));
+    const fleetIds = Array.from(new Set(allRawDistributions.map((d) => d.fleet_id).filter(Boolean)));
+    const waterSourceIds = Array.from(new Set(allRawDistributions.map((d) => d.water_source_id).filter(Boolean)));
+    const reportIds = Array.from(new Set(allRawDistributions.map((d) => d.report_id).filter(Boolean)));
+    const creatorIds = Array.from(new Set(allRawDistributions.map((d) => d.created_by).filter(Boolean)));
 
     const [
       citiesRes,
@@ -109,7 +109,7 @@ export async function GET(request: NextRequest) {
       creatorsRes,
     ] = await Promise.all([
       cityIds.length > 0
-        ? supabaseAdmin.from("cities").select("id, name").in("id", cityIds)
+        ? supabaseAdmin.from("cities").select("id, name").in("id", cityIds).is("deleted_at", null)
         : Promise.resolve({ data: [] }),
       driverIds.length > 0
         ? supabaseAdmin.from("profiles").select("id, full_name, phone").in("id", driverIds)
@@ -127,6 +127,9 @@ export async function GET(request: NextRequest) {
         ? supabaseAdmin.from("profiles").select("id, full_name").in("id", creatorIds)
         : Promise.resolve({ data: [] }),
     ]);
+
+    const nonDeletedCityIds = new Set((citiesRes.data || []).map((c) => c.id));
+    const rawDistributions = (distributionsData || []).filter((d) => nonDeletedCityIds.has(d.city_id));
 
     const cityMap = new Map((citiesRes.data || []).map((c) => [c.id, c.name]));
     const driverMap = new Map((driversRes.data || []).map((d) => [d.id, d]));

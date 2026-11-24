@@ -153,8 +153,8 @@ export function CitiesManagement() {
         } else if (statusFilter === "deleted") {
           matchStatus = isDeleted;
         } else {
-          // 'all'
-          matchStatus = true;
+          // 'all': hanya tampilkan kota operasional (aktif maupun nonaktif), tidak termasuk terhapus
+          matchStatus = !isDeleted;
         }
 
         return matchSearch && matchStatus;

@@ -560,7 +560,7 @@ export function FleetsManagement({
               className="px-3 py-1.5 rounded-full border border-slate-200 text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-slate-700"
             >
               <option value="all">Seluruh Kota Nasional</option>
-              {cities.map((c) => (
+              {cities.filter((c) => !c.deleted_at).map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name} ({c.province})
                 </option>

@@ -505,7 +505,7 @@ export function WaterSourcesManagement({
                 className="w-full appearance-none pl-3 pr-8 py-2.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 <option value="all">Semua Kota</option>
-                {cities.map((city) => (
+                {cities.filter((city) => !city.deleted_at).map((city) => (
                   <option key={city.id} value={city.id}>
                     {city.name}
                   </option>
