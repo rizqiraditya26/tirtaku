@@ -515,7 +515,7 @@ export function FleetsManagement({
                 : "bg-white text-slate-700 hover:text-slate-900 border border-slate-200"
             }`}
           >
-            Siaga
+            Siaga ({summary.tersedia || 0})
           </button>
 
           {/* Dalam Rute */}
@@ -531,8 +531,26 @@ export function FleetsManagement({
                 : "bg-white text-slate-700 hover:text-slate-900 border border-slate-200"
             }`}
           >
-            Dalam Rute
+            Dalam Rute ({summary.bertugas || 0})
           </button>
+
+          {/* Pemeliharaan (jika ada unit dalam pemeliharaan atau sedang dipilih) */}
+          {(summary.pemeliharaan > 0 || statusFilter === "pemeliharaan") && (
+            <button
+              type="button"
+              onClick={() => {
+                setStatusFilter("pemeliharaan");
+                setDeletedTab("active");
+              }}
+              className={`px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition ${
+                statusFilter === "pemeliharaan" && deletedTab === "active"
+                  ? "bg-slate-900 text-white shadow-xs"
+                  : "bg-white text-slate-700 hover:text-slate-900 border border-slate-200"
+              }`}
+            >
+              Pemeliharaan ({summary.pemeliharaan || 0})
+            </button>
+          )}
 
           {/* Terhapus (Khusus Superadmin) */}
           {isSuperadmin && (
