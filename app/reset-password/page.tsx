@@ -1,6 +1,6 @@
 export const instant = false;
 
-import { Droplets } from "lucide-react";
+import Image from "next/image";
 import { ResetPasswordForm } from "./ResetPasswordForm";
 
 export default function ResetPasswordPage() {
@@ -12,8 +12,15 @@ export default function ResetPasswordPage() {
 
           <div className="p-8 sm:p-10">
             <div className="flex flex-col items-center mb-8">
-              <div className="flex items-center justify-center w-14 h-14 rounded-full bg-blue-600 shadow-md mb-4">
-                <Droplets className="w-7 h-7 text-white" strokeWidth={2.5} />
+              <div className="relative w-16 h-16 mb-3 flex items-center justify-center">
+                <Image
+                  src="/logo.png"
+                  alt="Logo TIRTAKu"
+                  width={64}
+                  height={64}
+                  priority
+                  className="w-full h-full object-contain drop-shadow-sm"
+                />
               </div>
               <h1 className="text-2xl font-bold text-gray-900 tracking-tight">
                 TIRTAKu

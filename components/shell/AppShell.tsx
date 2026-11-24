@@ -2,9 +2,9 @@
 
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import {
-  Droplets,
   LayoutDashboard,
   Users,
   Truck,
@@ -354,8 +354,15 @@ export function AppShell({ user, children }: AppShellProps) {
         <header className="sticky top-0 z-30 bg-slate-900 text-white shadow-md border-b border-slate-800">
           <div className="max-w-2xl mx-auto px-4 h-16 flex items-center justify-between">
             <Link href="/driver" className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-xs">
-                <Droplets className="w-5 h-5" strokeWidth={2.5} />
+              <div className="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center p-1 text-white shadow-xs shrink-0 border border-white/10">
+                <Image
+                  src="/logo.png"
+                  alt="Logo TIRTAKu"
+                  width={36}
+                  height={36}
+                  priority
+                  className="w-full h-full object-contain"
+                />
               </div>
               <div>
                 <span className="font-extrabold text-base tracking-tight block leading-tight">
@@ -506,13 +513,20 @@ export function AppShell({ user, children }: AppShellProps) {
           className="flex items-center gap-3 group focus-visible:outline-none"
         >
           <div
-            className={`w-10 h-10 rounded-xl flex items-center justify-center text-white shadow-lg transition-transform group-hover:scale-105 shrink-0 ${
+            className={`w-10 h-10 rounded-xl flex items-center justify-center p-1 shadow-lg transition-transform group-hover:scale-105 shrink-0 border ${
               isSuperadmin
-                ? "bg-gradient-to-tr from-amber-500 to-red-600 shadow-amber-500/20"
-                : "bg-gradient-to-tr from-blue-600 to-cyan-500 shadow-blue-500/20"
+                ? "bg-slate-900/80 border-amber-500/30 shadow-amber-500/10"
+                : "bg-slate-900/80 border-blue-500/30 shadow-blue-500/10"
             }`}
           >
-            <Droplets className="w-5 h-5" strokeWidth={2.5} />
+            <Image
+              src="/logo.png"
+              alt="Logo TIRTAKu"
+              width={40}
+              height={40}
+              priority
+              className="w-full h-full object-contain"
+            />
           </div>
           <div className="flex flex-col min-w-0">
             <div className="flex items-center gap-1.5">

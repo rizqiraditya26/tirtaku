@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import {
-  Droplets,
   LayoutDashboard,
   ShieldCheck,
   LogOut,
@@ -84,8 +84,15 @@ export function SuperadminDashboardShell({
           onClick={() => setMobileOpen(false)}
           className="flex items-center gap-3 group focus-visible:outline-none"
         >
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-500 to-red-600 flex items-center justify-center text-white shadow-lg shadow-amber-500/20 group-hover:scale-105 transition-transform shrink-0">
-            <Droplets className="w-5 h-5" strokeWidth={2.5} />
+          <div className="w-10 h-10 rounded-xl bg-slate-900/80 border border-amber-500/30 flex items-center justify-center p-1 text-white shadow-lg shadow-amber-500/10 group-hover:scale-105 transition-transform shrink-0">
+            <Image
+              src="/logo.png"
+              alt="Logo TIRTAKu"
+              width={40}
+              height={40}
+              priority
+              className="w-full h-full object-contain"
+            />
           </div>
           <div className="flex flex-col min-w-0">
             <div className="flex items-center gap-1.5">

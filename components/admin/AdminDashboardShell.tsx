@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import {
-  Droplets,
   LayoutDashboard,
   Users,
   LogOut,
@@ -81,8 +81,15 @@ export function AdminDashboardShell({
           onClick={() => setMobileOpen(false)}
           className="flex items-center gap-3 group focus-visible:outline-none"
         >
-          <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-xs group-hover:bg-blue-700 transition-colors shrink-0">
-            <Droplets className="w-5 h-5" strokeWidth={2.5} />
+          <div className="w-10 h-10 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-center p-1 shadow-2xs group-hover:border-slate-300 transition-colors shrink-0">
+            <Image
+              src="/logo.png"
+              alt="Logo TIRTAKu"
+              width={40}
+              height={40}
+              priority
+              className="w-full h-full object-contain"
+            />
           </div>
           <div className="flex flex-col min-w-0">
             <span className="font-bold text-gray-900 text-lg leading-tight tracking-tight">

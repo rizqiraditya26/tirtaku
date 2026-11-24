@@ -19,6 +19,11 @@ export const metadata: Metadata = {
   },
   description:
     "Platform pengelolaan informasi dan distribusi air bersih BPBD.",
+  icons: {
+    icon: "/logo.png",
+    shortcut: "/logo.png",
+    apple: "/logo.png",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
