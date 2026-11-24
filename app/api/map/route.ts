@@ -240,7 +240,7 @@ export async function GET(request: NextRequest) {
       });
     });
 
-    // 4. Tambahkan Prediksi Risiko Kekeringan Wilayah (Desa / Kelurahan) (hanya dari kota non-terhapus)
+    // 4. Tambahkan Prediksi Risiko Kekeringan Wilayah (Desa / Kelurahan) - Hanya daerah potensi tinggi dan kritis (hanya dari kota non-terhapus)
     const droughtPredictionsList: Record<string, unknown>[] = [];
     (dpRes.data || []).filter((dp) => nonDeletedCityIds.has(dp.city_id)).forEach((dp) => {
       droughtPredictionsList.push({
@@ -250,7 +250,13 @@ export async function GET(request: NextRequest) {
         longitude: Number(dp.longitude),
       });
 
-      if (isValidCoord(dp.latitude, dp.longitude)) {
+      const isHighOrCritical =
+        dp.risk_level === "darurat" ||
+        dp.risk_level === "tinggi" ||
+        dp.risk_level === "kritis" ||
+        Number(dp.probability_7d || 0) >= 60;
+
+      if (isHighOrCritical && isValidCoord(dp.latitude, dp.longitude)) {
         points.push({
           id: `drought-pred-${dp.id}`,
           type: "drought_prediction",

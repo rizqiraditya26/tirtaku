@@ -181,9 +181,21 @@ export function CityDashboardClient({
     }
   }, [fetchMapData]);
 
+  // Hanya tampilkan titik kekeringan dengan potensi risiko tinggi dan kritis di dashboard
+  const validDashboardPoints = useMemo(() => {
+    return mapPoints.filter((p) => {
+      if (p.type === "drought_prediction") {
+        const risk = String(p.status || p.meta?.risk_level || "").toLowerCase();
+        const prob7d = Number(p.meta?.probability_7d || 0);
+        return risk === "darurat" || risk === "tinggi" || risk === "kritis" || prob7d >= 60;
+      }
+      return true;
+    });
+  }, [mapPoints]);
+
   // Titik Peta yang Difilter
   const filteredMapPoints = useMemo(() => {
-    return mapPoints.filter((p) => {
+    return validDashboardPoints.filter((p) => {
       // 1. Filter Tipe Titik
       if (selectedPointType === "water_source" && p.type !== "water_source") return false;
       if (selectedPointType === "fleet_base" && p.type !== "fleet_base") return false;
@@ -206,25 +218,25 @@ export function CityDashboardClient({
 
       return true;
     });
-  }, [mapPoints, selectedPointType, mapSearch]);
+  }, [validDashboardPoints, selectedPointType, mapSearch]);
 
   // Statistik Jumlah Titik
   const pointCounts = useMemo(() => {
     let ws = 0;
     let fleet = 0;
     let drought = 0;
-    mapPoints.forEach((p) => {
+    validDashboardPoints.forEach((p) => {
       if (p.type === "water_source") ws++;
       else if (p.type === "fleet_base") fleet++;
       else if (p.type === "drought_prediction" || p.type === "drought_report") drought++;
     });
     return {
-      all: mapPoints.length,
+      all: validDashboardPoints.length,
       ws,
       fleet,
       drought,
     };
-  }, [mapPoints]);
+  }, [validDashboardPoints]);
 
   // Handler saat titik pada peta diklik
   const handleSelectPoint = useCallback((point: MapPoint) => {

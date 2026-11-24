@@ -429,9 +429,15 @@ export async function GET() {
     });
   });
 
-  // Titik Prediksi Risiko Kekeringan Wilayah (Desa / Kelurahan)
+  // Titik Prediksi Risiko Kekeringan Wilayah (Desa / Kelurahan) - Hanya daerah potensi kekeringan tinggi dan kritis
   droughtPredictionsList.forEach((dp) => {
-    if (isValidCoord(dp.latitude, dp.longitude)) {
+    const isHighOrCritical =
+      dp.risk_level === "darurat" ||
+      dp.risk_level === "tinggi" ||
+      dp.risk_level === "kritis" ||
+      Number(dp.probability_7d || 0) >= 60;
+
+    if (isHighOrCritical && isValidCoord(dp.latitude, dp.longitude)) {
       mapPoints.push({
         id: `drought-pred-${dp.id}`,
         type: "drought_prediction",
@@ -442,7 +448,7 @@ export async function GET() {
         status: dp.risk_level,
         cityName: cityMap.get(dp.city_id) || "Kota Semarang",
         cityId: dp.city_id,
-        detailUrl: `/superadmin/drought-predictions`,
+        detailUrl: `/superadmin/map`,
         meta: {
           village_name: dp.village_name,
           district_name: dp.district_name,

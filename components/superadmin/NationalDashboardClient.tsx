@@ -89,11 +89,20 @@ export function NationalDashboardClient({
     return new Set(activeCitiesList.map((c) => c.name));
   }, [activeCitiesList]);
 
-  // Titik peta yang hanya berasal dari kota non-terhapus
+  // Titik peta yang hanya berasal dari kota non-terhapus dan lokasi kekeringan berpotensi tinggi/kritis
   const validMapPoints = useMemo(() => {
     return mapPoints.filter((p) => {
-      if (p.cityId) return activeCityIdSet.has(p.cityId);
-      if (p.cityName) return activeCityNameSet.has(p.cityName);
+      if (p.cityId && !activeCityIdSet.has(p.cityId)) return false;
+      if (!p.cityId && p.cityName && !activeCityNameSet.has(p.cityName)) return false;
+
+      // Pada dashboard, lokasi kekeringan desa hanya menampilkan potensi tinggi dan kritis
+      if (p.type === "drought_prediction") {
+        const risk = String(p.status || p.meta?.risk_level || "").toLowerCase();
+        const prob7d = Number(p.meta?.probability_7d || 0);
+        const isHighOrCritical = risk === "darurat" || risk === "tinggi" || risk === "kritis" || prob7d >= 60;
+        if (!isHighOrCritical) return false;
+      }
+
       return true;
     });
   }, [mapPoints, activeCityIdSet, activeCityNameSet]);
