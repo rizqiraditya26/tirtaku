@@ -74,6 +74,15 @@ export function FleetsManagement({
 
   // Filters
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [cityFilter, setCityFilter] = useState<string>("all");
 
@@ -126,7 +135,7 @@ export function FleetsManagement({
       setError(null);
 
       const params = new URLSearchParams();
-      if (search.trim()) params.set("search", search.trim());
+      if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
       if (statusFilter !== "all") params.set("status", statusFilter);
       if (isSuperadmin && cityFilter !== "all") params.set("city_id", cityFilter);
       if (isSuperadmin && deletedTab === "deleted") params.set("deleted", "true");
@@ -154,7 +163,7 @@ export function FleetsManagement({
     } finally {
       setLoading(false);
     }
-  }, [search, statusFilter, cityFilter, isSuperadmin, addCityId, deletedTab]);
+  }, [debouncedSearch, statusFilter, cityFilter, isSuperadmin, addCityId, deletedTab]);
 
   useEffect(() => {
     let ignore = false;
@@ -165,7 +174,7 @@ export function FleetsManagement({
         setError(null);
 
         const params = new URLSearchParams();
-        if (search.trim()) params.set("search", search.trim());
+        if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
         if (statusFilter !== "all") params.set("status", statusFilter);
         if (isSuperadmin && cityFilter !== "all") params.set("city_id", cityFilter);
         if (isSuperadmin && deletedTab === "deleted") params.set("deleted", "true");
@@ -203,7 +212,7 @@ export function FleetsManagement({
     return () => {
       ignore = true;
     };
-  }, [search, statusFilter, cityFilter, isSuperadmin, addCityId, deletedTab]);
+  }, [debouncedSearch, statusFilter, cityFilter, isSuperadmin, addCityId, deletedTab]);
 
   // Handler Tambah Armada
   function handleOpenAddModal() {
@@ -493,7 +502,7 @@ export function FleetsManagement({
               setStatusFilter("all");
               setDeletedTab("active");
             }}
-            className={`px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition ${
+            className={`px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition cursor-pointer ${
               statusFilter === "all" && deletedTab === "active"
                 ? "bg-slate-900 text-white shadow-xs"
                 : "bg-white text-slate-700 hover:text-slate-900 border border-slate-200"
@@ -509,7 +518,7 @@ export function FleetsManagement({
               setStatusFilter("tersedia");
               setDeletedTab("active");
             }}
-            className={`px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition ${
+            className={`px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition cursor-pointer ${
               statusFilter === "tersedia" && deletedTab === "active"
                 ? "bg-slate-900 text-white shadow-xs"
                 : "bg-white text-slate-700 hover:text-slate-900 border border-slate-200"
@@ -525,7 +534,7 @@ export function FleetsManagement({
               setStatusFilter("bertugas");
               setDeletedTab("active");
             }}
-            className={`px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition ${
+            className={`px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition cursor-pointer ${
               statusFilter === "bertugas" && deletedTab === "active"
                 ? "bg-slate-900 text-white shadow-xs"
                 : "bg-white text-slate-700 hover:text-slate-900 border border-slate-200"
@@ -542,7 +551,7 @@ export function FleetsManagement({
                 setStatusFilter("pemeliharaan");
                 setDeletedTab("active");
               }}
-              className={`px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition ${
+              className={`px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition cursor-pointer ${
                 statusFilter === "pemeliharaan" && deletedTab === "active"
                   ? "bg-slate-900 text-white shadow-xs"
                   : "bg-white text-slate-700 hover:text-slate-900 border border-slate-200"
@@ -560,7 +569,7 @@ export function FleetsManagement({
                 setStatusFilter("all");
                 setDeletedTab("deleted");
               }}
-              className={`px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition ${
+              className={`px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition cursor-pointer ${
                 deletedTab === "deleted"
                   ? "bg-rose-700 text-white shadow-xs"
                   : "bg-white text-rose-700 hover:text-rose-900 border border-rose-200"

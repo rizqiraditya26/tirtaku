@@ -502,10 +502,11 @@ export async function GET() {
     },
     distributions: {
       total: distributionsList.length,
-      dijadwalkan: distributionsList.filter((d) => d.status === "dijadwalkan")
-        .length,
+      menunggu_verifikasi: distributionsList.filter((d) => d.status === "menunggu_verifikasi").length,
+      dijadwalkan: distributionsList.filter((d) => d.status === "dijadwalkan").length,
       proses: distributionsList.filter((d) => d.status === "proses").length,
       selesai: distributionsList.filter((d) => d.status === "selesai").length,
+      dibatalkan: distributionsList.filter((d) => d.status === "dibatalkan").length,
       totalPlannedVolume,
       totalActualVolume,
     },

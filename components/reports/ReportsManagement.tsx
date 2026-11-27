@@ -69,6 +69,15 @@ export function ReportsManagement({
 
   // Filter states
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [dischargeFilter, setDischargeFilter] = useState<string>("all");
   const [cityFilter, setCityFilter] = useState<string>("all");
@@ -136,7 +145,7 @@ export function ReportsManagement({
       setError(null);
 
       const params = new URLSearchParams();
-      if (search.trim()) params.set("search", search.trim());
+      if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
       if (statusFilter !== "all") params.set("status", statusFilter);
       if (dischargeFilter !== "all") params.set("discharge", dischargeFilter);
       if (isSuperadmin && cityFilter !== "all") params.set("city_id", cityFilter);
@@ -163,7 +172,7 @@ export function ReportsManagement({
     } finally {
       setLoading(false);
     }
-  }, [search, statusFilter, dischargeFilter, cityFilter, isSuperadmin]);
+  }, [debouncedSearch, statusFilter, dischargeFilter, cityFilter, isSuperadmin]);
 
   useEffect(() => {
     let ignore = false;
@@ -174,7 +183,7 @@ export function ReportsManagement({
         setError(null);
 
         const params = new URLSearchParams();
-        if (search.trim()) params.set("search", search.trim());
+        if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
         if (statusFilter !== "all") params.set("status", statusFilter);
         if (dischargeFilter !== "all") params.set("discharge", dischargeFilter);
         if (isSuperadmin && cityFilter !== "all") params.set("city_id", cityFilter);
@@ -211,7 +220,7 @@ export function ReportsManagement({
     return () => {
       ignore = true;
     };
-  }, [search, statusFilter, dischargeFilter, cityFilter, isSuperadmin]);
+  }, [debouncedSearch, statusFilter, dischargeFilter, cityFilter, isSuperadmin]);
 
   // Aksi Ubah Status (Verifikasi / Tolak)
   async function handleUpdateStatus(reportId: string, newStatus: DroughtReportStatus) {
@@ -338,47 +347,99 @@ export function ReportsManagement({
         </div>
       </div>
 
-      {/* Kartu Ringkasan Metrik (4 Kartu) */}
+      {/* Kartu Ringkasan Metrik Interaktif (Filter Cepat) */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-1">
-          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
+        <button
+          type="button"
+          onClick={() => setStatusFilter("all")}
+          className={`text-left p-4 rounded-2xl border transition shadow-2xs space-y-1 cursor-pointer ${
+            statusFilter === "all"
+              ? "bg-slate-900 text-white border-slate-900 ring-2 ring-slate-900/20"
+              : "bg-white text-slate-900 border-slate-200 hover:border-slate-300"
+          }`}
+        >
+          <span className={`text-[11px] font-semibold uppercase tracking-wider block ${statusFilter === "all" ? "text-slate-300" : "text-slate-500"}`}>
             Total Laporan
           </span>
-          <p className="text-2xl font-bold text-slate-900 font-mono">
+          <p className="text-2xl font-bold font-mono">
             {summary.total}
           </p>
-          <span className="text-[10px] text-slate-400">Seluruh aduan masuk</span>
-        </div>
+          <span className={`text-[10px] ${statusFilter === "all" ? "text-slate-300" : "text-slate-400"}`}>
+            Seluruh aduan masuk
+          </span>
+        </button>
 
-        <div className="bg-white p-4 rounded-2xl border border-amber-200 bg-amber-50/20 shadow-2xs space-y-1">
-          <span className="text-[11px] font-semibold text-amber-700 uppercase tracking-wider block">
+        <button
+          type="button"
+          onClick={() =>
+            setStatusFilter(
+              statusFilter === "menunggu_verifikasi" ? "all" : "menunggu_verifikasi"
+            )
+          }
+          className={`text-left p-4 rounded-2xl border transition shadow-2xs space-y-1 cursor-pointer ${
+            statusFilter === "menunggu_verifikasi"
+              ? "bg-amber-600 text-white border-amber-600 ring-2 ring-amber-500/20"
+              : "bg-white border-amber-200 bg-amber-50/20 hover:border-amber-300"
+          }`}
+        >
+          <span className={`text-[11px] font-semibold uppercase tracking-wider block ${statusFilter === "menunggu_verifikasi" ? "text-amber-100" : "text-amber-700"}`}>
             Menunggu Verifikasi
           </span>
-          <p className="text-2xl font-bold text-amber-700 font-mono">
+          <p className={`text-2xl font-bold font-mono ${statusFilter === "menunggu_verifikasi" ? "text-white" : "text-amber-700"}`}>
             {summary.menunggu_verifikasi}
           </p>
-          <span className="text-[10px] text-amber-600/80">Perlu peninjauan</span>
-        </div>
+          <span className={`text-[10px] ${statusFilter === "menunggu_verifikasi" ? "text-amber-100" : "text-amber-600/80"}`}>
+            Perlu peninjauan
+          </span>
+        </button>
 
-        <div className="bg-white p-4 rounded-2xl border border-emerald-200 bg-emerald-50/20 shadow-2xs space-y-1">
-          <span className="text-[11px] font-semibold text-emerald-700 uppercase tracking-wider block">
+        <button
+          type="button"
+          onClick={() =>
+            setStatusFilter(
+              statusFilter === "terverifikasi" ? "all" : "terverifikasi"
+            )
+          }
+          className={`text-left p-4 rounded-2xl border transition shadow-2xs space-y-1 cursor-pointer ${
+            statusFilter === "terverifikasi"
+              ? "bg-emerald-600 text-white border-emerald-600 ring-2 ring-emerald-500/20"
+              : "bg-white border-emerald-200 bg-emerald-50/20 hover:border-emerald-300"
+          }`}
+        >
+          <span className={`text-[11px] font-semibold uppercase tracking-wider block ${statusFilter === "terverifikasi" ? "text-emerald-100" : "text-emerald-700"}`}>
             Terverifikasi
           </span>
-          <p className="text-2xl font-bold text-emerald-700 font-mono">
+          <p className={`text-2xl font-bold font-mono ${statusFilter === "terverifikasi" ? "text-white" : "text-emerald-700"}`}>
             {summary.terverifikasi}
           </p>
-          <span className="text-[10px] text-emerald-600/80">Valid & disetujui</span>
-        </div>
+          <span className={`text-[10px] ${statusFilter === "terverifikasi" ? "text-emerald-100" : "text-emerald-600/80"}`}>
+            Valid & disetujui
+          </span>
+        </button>
 
-        <div className="bg-white p-4 rounded-2xl border border-rose-200 bg-rose-50/20 shadow-2xs space-y-1">
-          <span className="text-[11px] font-semibold text-rose-700 uppercase tracking-wider block">
+        <button
+          type="button"
+          onClick={() =>
+            setStatusFilter(
+              statusFilter === "ditolak" ? "all" : "ditolak"
+            )
+          }
+          className={`text-left p-4 rounded-2xl border transition shadow-2xs space-y-1 cursor-pointer ${
+            statusFilter === "ditolak"
+              ? "bg-rose-600 text-white border-rose-600 ring-2 ring-rose-500/20"
+              : "bg-white border-rose-200 bg-rose-50/20 hover:border-rose-300"
+          }`}
+        >
+          <span className={`text-[11px] font-semibold uppercase tracking-wider block ${statusFilter === "ditolak" ? "text-rose-100" : "text-rose-700"}`}>
             Ditolak
           </span>
-          <p className="text-2xl font-bold text-rose-700 font-mono">
+          <p className={`text-2xl font-bold font-mono ${statusFilter === "ditolak" ? "text-white" : "text-rose-700"}`}>
             {summary.ditolak}
           </p>
-          <span className="text-[10px] text-rose-600/80">Aduan tidak valid</span>
-        </div>
+          <span className={`text-[10px] ${statusFilter === "ditolak" ? "text-rose-100" : "text-rose-600/80"}`}>
+            Aduan tidak valid
+          </span>
+        </button>
       </div>
 
       {/* Filter & Pencarian */}

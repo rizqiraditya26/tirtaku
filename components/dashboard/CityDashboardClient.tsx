@@ -126,10 +126,8 @@ export function CityDashboardClient({
 
   useEffect(() => {
     let ignore = false;
-    async function loadMap() {
+    async function initMap() {
       try {
-        setMapLoading(true);
-        setMapError(null);
         const res = await fetch("/api/map", { cache: "no-store" });
         const data = await res.json();
         if (ignore) return;
@@ -154,7 +152,7 @@ export function CityDashboardClient({
         }
       }
     }
-    loadMap();
+    initMap();
     return () => {
       ignore = true;
     };

@@ -711,9 +711,11 @@ export interface NationalDashboardStats {
   };
   distributions: {
     total: number;
+    menunggu_verifikasi?: number;
     dijadwalkan: number;
     proses: number;
     selesai: number;
+    dibatalkan?: number;
     totalPlannedVolume?: number;
     totalActualVolume?: number;
   };
@@ -868,6 +870,7 @@ export interface CityDashboardStats {
   };
   distributions: {
     total: number;
+    menunggu_verifikasi?: number;
     dijadwalkan: number;
     proses: number;
     selesai: number;

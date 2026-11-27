@@ -187,13 +187,18 @@ export function DroughtPredictionMapClient({
   }, [horizon, isSuperadmin, selectedCityId]);
 
   // Hitung jumlah wilayah per tingkat risiko berdasarkan horizon aktif
+  // HANYA data prediksi yang berstatus 'terverifikasi' yang masuk ke perhitungan risiko
   const riskCounts = useMemo(() => {
     let darurat = 0;
     let tinggi = 0;
     let sedang = 0;
     let rendah = 0;
 
-    predictions.forEach((p) => {
+    const verifiedPredictions = predictions.filter(
+      (p) => (p.verification_status || "menunggu_verifikasi") === "terverifikasi"
+    );
+
+    verifiedPredictions.forEach((p) => {
       const prob =
         horizon === "21d"
           ? p.probability_21d
@@ -208,7 +213,7 @@ export function DroughtPredictionMapClient({
     });
 
     return {
-      all: predictions.length,
+      all: verifiedPredictions.length,
       darurat,
       tinggi,
       sedang,
@@ -238,7 +243,12 @@ export function DroughtPredictionMapClient({
   // Daftar wilayah yang telah difilter berdasarkan tingkat risiko dan status verifikasi
   const filteredPredictions = useMemo(() => {
     return predictions.filter((p) => {
+      const st = p.verification_status || "menunggu_verifikasi";
+
       if (riskFilter !== "all") {
+        // Hanya data terverifikasi yang masuk ke klasifikasi tingkat risiko
+        if (st !== "terverifikasi") return false;
+
         const prob =
           horizon === "21d"
             ? p.probability_21d
@@ -251,7 +261,6 @@ export function DroughtPredictionMapClient({
       }
 
       if (verificationFilter !== "all") {
-        const st = p.verification_status || "menunggu_verifikasi";
         if (st !== verificationFilter) return false;
       }
 

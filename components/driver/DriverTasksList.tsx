@@ -244,24 +244,19 @@ export function DriverTasksList() {
         <button
           type="button"
           onClick={() => setActiveTab("active")}
-          className={`py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 ${
+          className={`py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
             activeTab === "active"
               ? "bg-white text-blue-600 shadow-xs"
               : "text-slate-500 hover:text-slate-900"
           }`}
         >
-          <span>Tugas Aktif</span>
-          {activeTasks.length > 0 && (
-            <span className="w-5 h-5 rounded-full bg-blue-600 text-white text-[10px] flex items-center justify-center font-bold">
-              {activeTasks.length}
-            </span>
-          )}
+          <span>Tugas Aktif ({activeTasks.length})</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab("history")}
-          className={`py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 ${
+          className={`py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
             activeTab === "history"
               ? "bg-white text-slate-900 shadow-xs"
               : "text-slate-500 hover:text-slate-900"

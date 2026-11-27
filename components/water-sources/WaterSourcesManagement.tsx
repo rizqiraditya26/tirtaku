@@ -80,6 +80,15 @@ export function WaterSourcesManagement({
 
   // Filter states
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+
   const [rawSourceFilter, setRawSourceFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [verificationFilter, setVerificationFilter] = useState<string>("all");
@@ -99,7 +108,7 @@ export function WaterSourcesManagement({
       if (rawSourceFilter !== "all") params.set("raw_water_source", rawSourceFilter);
       if (statusFilter !== "all") params.set("status", statusFilter);
       if (verificationFilter !== "all") params.set("verification", verificationFilter);
-      if (search.trim()) params.set("search", search.trim());
+      if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
       if (isSuperadmin && cityFilter !== "all") params.set("cityId", cityFilter);
       if (isSuperadmin) params.set("deletedStatus", deletedStatusTab);
 
@@ -131,7 +140,7 @@ export function WaterSourcesManagement({
       console.error("Gagal mengambil data:", err);
       setError(err instanceof Error ? err.message : "Terjadi kesalahan sistem.");
     }
-  }, [rawSourceFilter, statusFilter, verificationFilter, search, cityFilter, deletedStatusTab, isSuperadmin]);
+  }, [rawSourceFilter, statusFilter, verificationFilter, debouncedSearch, cityFilter, deletedStatusTab, isSuperadmin]);
 
   useEffect(() => {
     let ignore = false;
@@ -143,7 +152,7 @@ export function WaterSourcesManagement({
         if (rawSourceFilter !== "all") params.set("raw_water_source", rawSourceFilter);
         if (statusFilter !== "all") params.set("status", statusFilter);
         if (verificationFilter !== "all") params.set("verification", verificationFilter);
-        if (search.trim()) params.set("search", search.trim());
+        if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
         if (isSuperadmin && cityFilter !== "all") params.set("cityId", cityFilter);
         if (isSuperadmin) params.set("deletedStatus", deletedStatusTab);
 
@@ -187,7 +196,7 @@ export function WaterSourcesManagement({
     return () => {
       ignore = true;
     };
-  }, [rawSourceFilter, statusFilter, verificationFilter, search, cityFilter, deletedStatusTab, isSuperadmin]);
+  }, [rawSourceFilter, statusFilter, verificationFilter, debouncedSearch, cityFilter, deletedStatusTab, isSuperadmin]);
 
   // Aksi Toggle Verifikasi Langsung dari Tabel
   async function handleDirectToggleVerification(sourceId: string, verify: boolean) {
@@ -343,94 +352,150 @@ export function WaterSourcesManagement({
       {/* KPI Summary Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5 sm:gap-4">
         {/* Total Aktif */}
-        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-2xs">
+        {/* Total Aktif */}
+        <button
+          type="button"
+          onClick={() => {
+            setStatusFilter("all");
+            setVerificationFilter("all");
+          }}
+          className={`text-left p-4 sm:p-5 rounded-2xl border transition shadow-2xs cursor-pointer ${
+            statusFilter === "all" && verificationFilter === "all"
+              ? "bg-slate-900 text-white border-slate-900 ring-2 ring-slate-900/20"
+              : "bg-white border-slate-200 hover:border-slate-300"
+          }`}
+        >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+            <span className={`text-xs font-semibold uppercase tracking-wider ${statusFilter === "all" && verificationFilter === "all" ? "text-slate-300" : "text-slate-500"}`}>
               Total Aktif
             </span>
-            <div className="p-2 rounded-xl bg-blue-50 text-blue-600">
+            <div className={`p-2 rounded-xl ${statusFilter === "all" && verificationFilter === "all" ? "bg-slate-800 text-white" : "bg-blue-50 text-blue-600"}`}>
               <Droplets className="w-4 h-4" />
             </div>
           </div>
-          <p className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900">
+          <p className="mt-2 text-2xl sm:text-3xl font-bold">
             {stats.total}
           </p>
-          <span className="text-xs text-slate-400 mt-0.5 block">
+          <span className={`text-xs mt-0.5 block ${statusFilter === "all" && verificationFilter === "all" ? "text-slate-300" : "text-slate-400"}`}>
             Sumber air operasional
           </span>
-        </div>
+        </button>
 
         {/* Terverifikasi */}
-        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-2xs">
+        <button
+          type="button"
+          onClick={() =>
+            setVerificationFilter(
+              verificationFilter === "terverifikasi" ? "all" : "terverifikasi"
+            )
+          }
+          className={`text-left p-4 sm:p-5 rounded-2xl border transition shadow-2xs cursor-pointer ${
+            verificationFilter === "terverifikasi"
+              ? "bg-emerald-600 text-white border-emerald-600 ring-2 ring-emerald-500/20"
+              : "bg-white border-slate-200 hover:border-emerald-300"
+          }`}
+        >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-emerald-700 uppercase tracking-wider">
+            <span className={`text-xs font-semibold uppercase tracking-wider ${verificationFilter === "terverifikasi" ? "text-emerald-100" : "text-emerald-700"}`}>
               Terverifikasi
             </span>
-            <div className="p-2 rounded-xl bg-emerald-50 text-emerald-600">
+            <div className={`p-2 rounded-xl ${verificationFilter === "terverifikasi" ? "bg-emerald-700 text-white" : "bg-emerald-50 text-emerald-600"}`}>
               <ShieldCheck className="w-4 h-4" />
             </div>
           </div>
-          <p className="mt-2 text-2xl sm:text-3xl font-bold text-emerald-600">
+          <p className={`mt-2 text-2xl sm:text-3xl font-bold ${verificationFilter === "terverifikasi" ? "text-white" : "text-emerald-600"}`}>
             {stats.terverifikasi}
           </p>
-          <span className="text-xs text-emerald-600/80 mt-0.5 block">
+          <span className={`text-xs mt-0.5 block ${verificationFilter === "terverifikasi" ? "text-emerald-100" : "text-emerald-600/80"}`}>
             Divalidasi petugas
           </span>
-        </div>
+        </button>
 
         {/* Menunggu Verifikasi */}
-        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-2xs">
+        <button
+          type="button"
+          onClick={() =>
+            setVerificationFilter(
+              verificationFilter === "menunggu_verifikasi" ? "all" : "menunggu_verifikasi"
+            )
+          }
+          className={`text-left p-4 sm:p-5 rounded-2xl border transition shadow-2xs cursor-pointer ${
+            verificationFilter === "menunggu_verifikasi"
+              ? "bg-amber-600 text-white border-amber-600 ring-2 ring-amber-500/20"
+              : "bg-white border-slate-200 hover:border-amber-300"
+          }`}
+        >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-amber-700 uppercase tracking-wider">
+            <span className={`text-xs font-semibold uppercase tracking-wider ${verificationFilter === "menunggu_verifikasi" ? "text-amber-100" : "text-amber-700"}`}>
               Menunggu Verif
             </span>
-            <div className="p-2 rounded-xl bg-amber-50 text-amber-600">
+            <div className={`p-2 rounded-xl ${verificationFilter === "menunggu_verifikasi" ? "bg-amber-700 text-white" : "bg-amber-50 text-amber-600"}`}>
               <Clock className="w-4 h-4" />
             </div>
           </div>
-          <p className="mt-2 text-2xl sm:text-3xl font-bold text-amber-600">
+          <p className={`mt-2 text-2xl sm:text-3xl font-bold ${verificationFilter === "menunggu_verifikasi" ? "text-white" : "text-amber-600"}`}>
             {stats.menunggu_verifikasi}
           </p>
-          <span className="text-xs text-amber-600/80 mt-0.5 block">
+          <span className={`text-xs mt-0.5 block ${verificationFilter === "menunggu_verifikasi" ? "text-amber-100" : "text-amber-600/80"}`}>
             Perlu verifikasi ulang
           </span>
-        </div>
+        </button>
 
         {/* Waspada / Kritis */}
-        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-2xs">
+        <button
+          type="button"
+          onClick={() =>
+            setStatusFilter(statusFilter === "kritis" ? "all" : "kritis")
+          }
+          className={`text-left p-4 sm:p-5 rounded-2xl border transition shadow-2xs cursor-pointer ${
+            statusFilter === "kritis" || statusFilter === "waspada"
+              ? "bg-rose-600 text-white border-rose-600 ring-2 ring-rose-500/20"
+              : "bg-white border-slate-200 hover:border-rose-300"
+          }`}
+        >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-rose-700 uppercase tracking-wider">
+            <span className={`text-xs font-semibold uppercase tracking-wider ${statusFilter === "kritis" || statusFilter === "waspada" ? "text-rose-100" : "text-rose-700"}`}>
               Waspada / Kritis
             </span>
-            <div className="p-2 rounded-xl bg-rose-50 text-rose-600">
+            <div className={`p-2 rounded-xl ${statusFilter === "kritis" || statusFilter === "waspada" ? "bg-rose-700 text-white" : "bg-rose-50 text-rose-600"}`}>
               <AlertTriangle className="w-4 h-4" />
             </div>
           </div>
-          <p className="mt-2 text-2xl sm:text-3xl font-bold text-rose-600">
+          <p className={`mt-2 text-2xl sm:text-3xl font-bold ${statusFilter === "kritis" || statusFilter === "waspada" ? "text-white" : "text-rose-600"}`}>
             {stats.waspada + stats.kritis}
           </p>
-          <span className="text-xs text-rose-600/80 mt-0.5 block">
+          <span className={`text-xs mt-0.5 block ${statusFilter === "kritis" || statusFilter === "waspada" ? "text-rose-100" : "text-rose-600/80"}`}>
             {stats.waspada} waspada, {stats.kritis} kritis
           </span>
-        </div>
+        </button>
 
         {/* Aman / Normal */}
-        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-2xs col-span-2 lg:col-span-1">
+        <button
+          type="button"
+          onClick={() =>
+            setStatusFilter(statusFilter === "aman" ? "all" : "aman")
+          }
+          className={`text-left p-4 sm:p-5 rounded-2xl border transition shadow-2xs col-span-2 lg:col-span-1 cursor-pointer ${
+            statusFilter === "aman" || statusFilter === "normal"
+              ? "bg-blue-600 text-white border-blue-600 ring-2 ring-blue-500/20"
+              : "bg-white border-slate-200 hover:border-blue-300"
+          }`}
+        >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-blue-700 uppercase tracking-wider">
+            <span className={`text-xs font-semibold uppercase tracking-wider ${statusFilter === "aman" || statusFilter === "normal" ? "text-blue-100" : "text-blue-700"}`}>
               Aman / Normal
             </span>
-            <div className="p-2 rounded-xl bg-blue-50 text-blue-600">
+            <div className={`p-2 rounded-xl ${statusFilter === "aman" || statusFilter === "normal" ? "bg-blue-700 text-white" : "bg-blue-50 text-blue-600"}`}>
               <CheckCircle2 className="w-4 h-4" />
             </div>
           </div>
-          <p className="mt-2 text-2xl sm:text-3xl font-bold text-blue-600">
+          <p className={`mt-2 text-2xl sm:text-3xl font-bold ${statusFilter === "aman" || statusFilter === "normal" ? "text-white" : "text-blue-600"}`}>
             {stats.aman + stats.normal}
           </p>
-          <span className="text-xs text-blue-600/80 mt-0.5 block">
+          <span className={`text-xs mt-0.5 block ${statusFilter === "aman" || statusFilter === "normal" ? "text-blue-100" : "text-blue-600/80"}`}>
             Kondisi ketersediaan baik
           </span>
-        </div>
+        </button>
       </div>
 
       {/* Tab Filter Soft Delete (Khusus Superadmin) */}

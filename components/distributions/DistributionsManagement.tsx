@@ -119,6 +119,15 @@ export function DistributionsManagement({
 
   // Filters
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [dateFilter, setDateFilter] = useState<string>("");
   const [driverFilter, setDriverFilter] = useState<string>("all");
@@ -151,7 +160,7 @@ export function DistributionsManagement({
       setError(null);
 
       const params = new URLSearchParams();
-      if (search.trim()) params.set("search", search.trim());
+      if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
       if (statusFilter !== "all") params.set("status", statusFilter);
       if (dateFilter) params.set("date", dateFilter);
       if (driverFilter !== "all") params.set("driver_id", driverFilter);
@@ -177,7 +186,7 @@ export function DistributionsManagement({
     } finally {
       setLoading(false);
     }
-  }, [search, statusFilter, dateFilter, driverFilter, cityFilter, isSuperadmin]);
+  }, [debouncedSearch, statusFilter, dateFilter, driverFilter, cityFilter, isSuperadmin]);
 
   useEffect(() => {
     let ignore = false;
@@ -188,7 +197,7 @@ export function DistributionsManagement({
         setError(null);
 
         const params = new URLSearchParams();
-        if (search.trim()) params.set("search", search.trim());
+        if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
         if (statusFilter !== "all") params.set("status", statusFilter);
         if (dateFilter) params.set("date", dateFilter);
         if (driverFilter !== "all") params.set("driver_id", driverFilter);
@@ -224,7 +233,7 @@ export function DistributionsManagement({
     return () => {
       ignore = true;
     };
-  }, [search, statusFilter, dateFilter, driverFilter, cityFilter, isSuperadmin]);
+  }, [debouncedSearch, statusFilter, dateFilter, driverFilter, cityFilter, isSuperadmin]);
 
   // Handler Buka Modal Jadwalkan
   function handleOpenScheduleModal(dist: WaterDistribution) {

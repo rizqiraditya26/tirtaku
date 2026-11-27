@@ -86,7 +86,7 @@ export async function GET(request: NextRequest) {
 
       // 5. Distribusi Air
       supabaseAdmin
-        .from("water_distributions")
+        .from("distributions")
         .select("id, target_name, target_address, scheduled_date, volume_liter, actual_volume_liter, status, driver_id, fleet_id, created_at")
         .eq("city_id", targetCityId)
         .order("scheduled_date", { ascending: false }),
@@ -208,6 +208,7 @@ export async function GET(request: NextRequest) {
     let totalActualVolume = 0;
     const distMetrics = {
       total: distributions.length,
+      menunggu_verifikasi: 0,
       dijadwalkan: 0,
       proses: 0,
       selesai: 0,
@@ -217,13 +218,14 @@ export async function GET(request: NextRequest) {
     };
 
     distributions.forEach((d) => {
-      if (d.status === "dijadwalkan") distMetrics.dijadwalkan++;
+      if (d.status === "menunggu_verifikasi") distMetrics.menunggu_verifikasi++;
+      else if (d.status === "dijadwalkan") distMetrics.dijadwalkan++;
       else if (d.status === "proses") distMetrics.proses++;
       else if (d.status === "selesai") distMetrics.selesai++;
       else if (d.status === "dibatalkan") distMetrics.dibatalkan++;
 
-      // Pengiriman yang dibatalkan tidak dihitung ke total rencana
-      if (d.volume_liter && d.status !== "dibatalkan") {
+      // Pengiriman yang dibatalkan atau belum diverifikasi tidak dihitung ke total rencana
+      if (d.volume_liter && d.status !== "dibatalkan" && d.status !== "menunggu_verifikasi") {
         totalPlannedVolume += Number(d.volume_liter);
       }
       if (d.actual_volume_liter && d.status === "selesai") {
